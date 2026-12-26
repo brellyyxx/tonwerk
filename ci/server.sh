@@ -11,6 +11,13 @@ for i in 1 2 3; do
   ffmpeg -v error -y -f lavfi -i "sine=frequency=$((330*i)):duration=30" -c:a libopus \
     -metadata title="Ogg Titel $i" -metadata artist="Zweite Band" -metadata album="Ogg Album" -metadata track=$i -metadata genre=Jazz "$dir/music/ogg/$i.opus"
 done
+# Drei bunte Alben, damit Screenshots etwas über die Farben aussagen.
+art() { ffmpeg -v error -y -f lavfi -i "$4" -frames:v 1 "$dir/art$1.jpg"; mkdir -p "$dir/music/k$1"
+  ffmpeg -v error -y -f lavfi -i "sine=frequency=$((180*$1)):duration=30" -i "$dir/art$1.jpg" -map 0:a -map 1:v -c:a flac -c:v copy -disposition:v attached_pic \
+    -metadata title="Klang $1" -metadata artist="$3" -metadata album="$2" -metadata track=1 -metadata date=202$1 -metadata genre=Ambient "$dir/music/k$1/1.flac"; }
+art 1 "Klang der Tiefe" "Nordlicht Ensemble" "mandelbrot=s=1000x1000:start_scale=0.02,hue=h=200:s=1.6"
+art 2 "Klangfarben" "Mira Sol" "gradients=s=1000x1000:type=spiral:c0=0xFF3D7F:c1=0xFFB347:c2=0x6A0DAD:n=3"
+art 3 "Klares Wasser" "Lagune" "gradients=s=1000x1000:type=radial:c0=0xE8FFF4:c1=0x12B8A6:c2=0x0B3D5C:n=3"
 url=$(gh api repos/navidrome/navidrome/releases/latest -q '.assets[] | select(.name|test("darwin_arm64.tar.gz$")) | .browser_download_url')
 curl -fsSL "$url" | tar xz -C "$dir"
 # Downtify lädt in denselben Musikordner. Nur für den Test: Standardzugang admin/downtify.
@@ -29,7 +36,7 @@ export ND_MUSICFOLDER="$dir/music" ND_DATAFOLDER="$dir/data" ND_ADDRESS=127.0.0.
 nohup "$dir/navidrome" > "$dir/log.txt" 2>&1 &
 for _ in $(seq 60); do
   n=$(curl -s "http://127.0.0.1:4533/rest/getAlbumList2?u=admin&p=ci-test-only&v=1.16.1&c=ci&f=json&type=newest" | jq '."subsonic-response".albumList2.album | length' 2>/dev/null || echo 0)
-  [ "${n:-0}" = 2 ] && echo "Server bereit" && exit 0
+  [ "${n:-0}" = 5 ] && echo "Server bereit" && exit 0
   sleep 1
 done
 tail -50 "$dir/log.txt"; exit 1

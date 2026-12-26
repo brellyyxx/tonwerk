@@ -18,6 +18,11 @@ enum Theme {
         let d = UserDefaults.standard
         return color(d.object(forKey: "accent") as? Int ?? 4, d.string(forKey: "accentHex") ?? "")
     }
+    /// Weiß, solange es mindestens 3:1 erreicht, sonst Schwarz.
+    static func label(on color: Color) -> Color {
+        let c = color.resolve(in: EnvironmentValues())
+        return Tone.luminance(Double(c.linearRed), Double(c.linearGreen), Double(c.linearBlue)) <= 0.3 ? .white : .black
+    }
 }
 
 extension Color {
@@ -40,6 +45,12 @@ struct TonwerkApp: App {
     @AppStorage("accentHex") private var hex = "#22C5A8"
     @AppStorage("appearance") private var appearance = 2
     @State private var store = Store.shared
+
+    init() {
+        let bar = UINavigationBar.appearance()
+        let large = UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: .systemFont(ofSize: 30, weight: .bold, width: .expanded), maximumPointSize: 44)
+        bar.largeTitleTextAttributes = [.font: large]
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -74,6 +85,15 @@ struct LoginView: View {
         NavigationStack {
             Form {
                 Section {
+                    VStack(spacing: 10) {
+                        Image(systemName: "waveform").font(.system(size: 52, weight: .bold)).foregroundStyle(.tint).accessibilityHidden(true)
+                        Text("Tonwerk").font(.display(.largeTitle)).accessibilityAddTraits(.isHeader)
+                        Text("Deine Musik von deinem Server").foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity).padding(.top, 24)
+                }
+                .listRowBackground(Color.clear)
+                Section {
                     TextField("https://musik.example.de", text: $address)
                         .keyboardType(.URL).textContentType(.URL)
                         .accessibilityIdentifier("address")
@@ -93,11 +113,11 @@ struct LoginView: View {
                         busy = false
                     }
                 } label: {
-                    HStack { Text("Verbinden"); if busy { Spacer(); ProgressView() } }
+                    HStack(spacing: 10) { Text("Verbinden"); if busy { ProgressView() } }
                 }
+                .buttonStyle(Pill()).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 .disabled(busy || address.isEmpty || user.isEmpty || password.isEmpty)
             }
-            .navigationTitle("Tonwerk")
         }
     }
 }
@@ -155,6 +175,8 @@ struct Page<Content: View>: View {
                 .modifier(BarSpace())
             }
         }
+        // Leisten bleiben einfarbig, die Akzentfarbe gehört dem Inhalt. BarSpace setzt sie dort wieder.
+        .tint(.primary)
         .overlay(alignment: .bottom) {
             MiniPlayer().onGeometryChange(for: CGFloat.self) { $0.size.height } action: { Player.shared.barHeight = $0 }
         }
@@ -164,7 +186,15 @@ struct Page<Content: View>: View {
 /// Ein safeAreaInset am NavigationStack erreicht nur die erste Seite, deshalb hält jede Seite selbst Platz frei.
 private struct BarSpace: ViewModifier {
     @State private var player = Player.shared
-    func body(content: Content) -> some View { content.safeAreaPadding(.bottom, player.barHeight) }
+    @AppStorage("accent") private var accent = 4
+    @AppStorage("accentHex") private var hex = "#22C5A8"
+    func body(content: Content) -> some View {
+        content.safeAreaPadding(.bottom, player.barHeight)
+            .scrollContentBackground(.hidden)
+            // Was gerade läuft, beleuchtet jede Seite, die kein eigenes Cover hat.
+            .background(Ambience(cover: player.song?.coverArt))
+            .tint(Theme.color(accent, hex))
+    }
 }
 
 struct MiniPlayer: View {
@@ -180,7 +210,9 @@ struct MiniPlayer: View {
     private func bar(@ViewBuilder _ content: () -> some View) -> some View {
         content()
             .padding(8)
-            .background(.regularMaterial, in: .rect(cornerRadius: 14))
+            .background(.regularMaterial, in: .rect(cornerRadius: 20))
+            .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(.primary.opacity(0.12), lineWidth: 0.5) }
+            .shadow(color: .black.opacity(0.25), radius: 14, y: 6)
             .padding(.horizontal, 10)
             .padding(.bottom, 6)
     }
@@ -189,10 +221,10 @@ struct MiniPlayer: View {
         HStack(spacing: 12) {
             Button { player.isExpanded = true } label: {
                 HStack(spacing: 12) {
-                    Cover(id: song.coverArt, symbol: song.isRadio ? "antenna.radiowaves.left.and.right" : "music.note", radius: 6).frame(width: 42)
+                    Cover(id: song.coverArt, symbol: song.isRadio ? "antenna.radiowaves.left.and.right" : "music.note", radius: 12).frame(width: 46)
                     VStack(alignment: .leading) {
                         Text(song.title).font(.subheadline.weight(.semibold))
-                        Text(song.artist ?? "").font(.caption).foregroundStyle(.secondary)
+                        Text(song.artist ?? "").font(.footnote).foregroundStyle(.secondary)
                     }
                     .lineLimit(1)
                     Spacer(minLength: 0)
@@ -205,7 +237,7 @@ struct MiniPlayer: View {
                 Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.title3).frame(width: 44, height: 44)
             }
             .accessibilityLabel(player.isPlaying ? "Pause" : "Abspielen")
-            Button { player.skip() } label: { Image(systemName: "forward.fill").frame(width: 40, height: 44) }
+            Button { player.skip() } label: { Image(systemName: "forward.fill").frame(width: 44, height: 44).contentShape(.rect) }
                 .accessibilityLabel("Nächster Titel")
         }
         .buttonStyle(.plain)

@@ -321,7 +321,7 @@ struct DowntifyResults: View {
             List {
                 if !found.name.isEmpty {
                     Section {
-                        Text(found.name).font(.title3.bold())
+                        Text(found.name).font(.display(.title3))
                         if found.songs.count > 1 {
                             Button("Alle \(found.songs.count) Titel laden", systemImage: "arrow.down.circle.fill") {
                                 Store.shared.perform { try await downtify.download(found.songs, playlist: found.kind == "playlist" ? found : nil) }

@@ -173,19 +173,47 @@ struct EqualizerView: View {
                 }
             }
             Section {
-                ForEach(eq.gains.indices, id: \.self) { i in
-                    let f = EQProcessor.frequencies[i], name = f >= 1000 ? "\(Int(f / 1000)) kHz" : "\(Int(f)) Hz"
-                    let level = eq.gains[i].formatted(.number.sign(strategy: .always(includingZero: false)).precision(.fractionLength(0))) + " dB"
-                    HStack {
-                        Text(name).frame(width: 58, alignment: .leading)
-                        Slider(value: $eq.gains[i], in: -12...12, step: 1) { Text(name) }.accessibilityValue(level)
-                        Text(level).frame(width: 54, alignment: .trailing).foregroundStyle(.secondary)
-                    }
-                    .font(.callout.monospacedDigit())
+                HStack(spacing: 0) {
+                    ForEach(eq.gains.indices, id: \.self) { i in Fader(hertz: Int(EQProcessor.frequencies[i]), gain: $eq.gains[i]) }
                 }
+                .padding(.vertical, 8)
             } footer: { Text("Bei Anhebungen sinkt die Gesamtlautstärke etwas, damit nichts verzerrt.") }
             .disabled(!eq.isOn)
         }
         .navigationTitle("Equalizer").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Senkrechter Regler wie am Mischpult.
+private struct Fader: View {
+    var hertz: Int
+    @Binding var gain: Double
+    @State private var start: Double?
+    @Environment(\.isEnabled) private var enabled
+    private let height = 220.0
+
+    var body: some View {
+        let level = gain.formatted(.number.sign(strategy: .always(includingZero: false)).precision(.fractionLength(0)))
+        let name = hertz >= 1000 ? "\(hertz / 1000) kHz" : "\(hertz) Hz"
+        VStack(spacing: 8) {
+            Text(level).font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(gain == 0 ? .secondary : .primary)
+            ZStack {
+                Capsule().fill(.primary.opacity(0.12)).frame(width: 6)
+                Capsule().fill(.tint).frame(width: 6, height: abs(gain) / 24 * height).offset(y: -gain / 48 * height)
+                Capsule().fill(.white).frame(width: 28, height: 16).shadow(color: .black.opacity(0.4), radius: 3, y: 1).offset(y: -gain / 24 * height)
+            }
+            .frame(height: height + 16).frame(maxWidth: .infinity).contentShape(.rect)
+            // Relativ zum Startwert: Antippen allein verstellt nichts.
+            .highPriorityGesture(DragGesture(minimumDistance: 4).onChanged { g in
+                let from = start ?? gain
+                start = from
+                gain = min(max((from - g.translation.height / height * 24).rounded(), -12), 12)
+            }.onEnded { _ in start = nil })
+            Text(hertz >= 1000 ? "\(hertz / 1000)k" : "\(hertz)").font(.caption2.weight(.medium)).foregroundStyle(.secondary)
+        }
+        .lineLimit(1).minimumScaleFactor(0.7).dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .opacity(enabled ? 1 : 0.4)
+        .sensoryFeedback(.selection, trigger: gain)
+        .accessibilityRepresentation { Slider(value: $gain, in: -12...12, step: 1) { Text(name) }.accessibilityValue("\(level) dB") }
     }
 }

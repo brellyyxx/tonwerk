@@ -42,14 +42,14 @@ func time(_ seconds: Double) -> String {
 struct Stars: View {
     var id: String
     var server: Int?
-    var gap: CGFloat = 2
+    var gap: CGFloat = 0
     @State private var store = Store.shared
     var body: some View {
         let rating = store.rating(id, server)
         HStack(spacing: gap) {
             ForEach(1...5, id: \.self) { n in
                 Button { store.setRating(n == rating ? 0 : n, id) } label: {
-                    Image(systemName: n <= rating ? "star.fill" : "star").padding(4)
+                    Image(systemName: n <= rating ? "star.fill" : "star").frame(width: 30, height: 40).contentShape(.rect)
                 }
                 .accessibilityLabel("\(n) Sterne")
                 .accessibilityAddTraits(n == rating ? .isSelected : [])
@@ -91,29 +91,29 @@ struct DownloadButton: View {
     }
 }
 
-/// Label würde sein Symbol in Listen in der Akzentfarbe zeichnen, auf dem gefüllten Knopf also unsichtbar.
-private struct ButtonText: View {
-    var title, symbol: String
-    init(_ title: String, _ symbol: String) { (self.title, self.symbol) = (title, symbol) }
+struct PlayButtons: View {
+    var songs: [Song]
+    /// Zufall nur als Symbol, wenn daneben noch andere Knöpfe stehen.
+    var compact = false
     var body: some View {
-        HStack(spacing: 8) { Image(systemName: symbol).accessibilityHidden(true); Text(title) }.frame(maxWidth: .infinity)
+        let playable = Store.shared.isOffline ? songs.filter { Downloads.shared.has($0.id) } : songs
+        HStack(spacing: 10) {
+            Button { Player.shared.play(playable) } label: { PillLabel("Abspielen", "play.fill") }
+                .buttonStyle(Pill()).accessibilityIdentifier("playAll")
+            Button { Player.shared.play(playable, shuffle: true) } label: {
+                if compact { Image(systemName: "shuffle").accessibilityLabel("Zufall") } else { PillLabel("Zufall", "shuffle") }
+            }
+            .buttonStyle(Pill(filled: false, wide: !compact))
+        }
+        .disabled(playable.isEmpty)
     }
 }
 
-struct PlayButtons: View {
-    var songs: [Song]
-    var body: some View {
-        let playable = Store.shared.isOffline ? songs.filter { Downloads.shared.has($0.id) } : songs
-        HStack {
-            Button { Player.shared.play(playable) } label: { ButtonText("Abspielen", "play.fill") }
-                .buttonStyle(.borderedProminent)
-                .accessibilityIdentifier("playAll")
-            Button { Player.shared.play(playable, shuffle: true) } label: { ButtonText("Zufall", "shuffle") }
-                .buttonStyle(.bordered)
-        }
-        .buttonBorderShape(.capsule).controlSize(.large).lineLimit(1)
-        .disabled(playable.isEmpty)
-    }
+/// Label würde sein Symbol in Listen in der Akzentfarbe zeichnen, auf dem gefüllten Knopf also unsichtbar.
+struct PillLabel: View {
+    var title, symbol: String
+    init(_ title: String, _ symbol: String) { (self.title, self.symbol) = (title, symbol) }
+    var body: some View { HStack(spacing: 8) { Image(systemName: symbol).accessibilityHidden(true); Text(title) } }
 }
 
 struct SongMenu: View {
@@ -144,6 +144,7 @@ struct SongRow: View {
     @State private var store = Store.shared
     @State private var downloads = Downloads.shared
     @State private var player = Player.shared
+    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         let song = songs[index], local = downloads.has(song.id), active = player.song?.id == song.id
@@ -151,11 +152,20 @@ struct SongRow: View {
             Button { player.play(songs, at: index) } label: {
                 HStack(spacing: 12) {
                     if numbered {
-                        Text("\(song.track ?? index + 1)").monospacedDigit().foregroundStyle(.secondary).frame(minWidth: 26)
-                    } else { Cover(id: song.coverArt, radius: 6).frame(width: 44) }
+                        ZStack {
+                            if active { bars.foregroundStyle(.tint).accessibilityLabel("\(song.track ?? index + 1)") } else {
+                                Text("\(song.track ?? index + 1)").monospacedDigit().foregroundStyle(.secondary)
+                            }
+                        }
+                        .frame(minWidth: 26)
+                    } else {
+                        Cover(id: song.coverArt, radius: 8).frame(width: 48).overlay {
+                            if active { RoundedRectangle(cornerRadius: 8).fill(.black.opacity(0.5)).overlay { bars.foregroundStyle(.white) }.accessibilityHidden(true) }
+                        }
+                    }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(song.title).foregroundStyle(active ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
-                        Text(song.artist ?? "").font(.caption).foregroundStyle(.secondary)
+                        Text(song.title).fontWeight(active ? .bold : .medium).foregroundStyle(active ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                        Text(song.artist ?? "").font(.footnote).foregroundStyle(.secondary)
                     }
                     .lineLimit(1)
                     Spacer(minLength: 4)
@@ -170,16 +180,24 @@ struct SongRow: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .accessibilityAddTraits(active ? .isSelected : [])
             .disabled(store.isOffline && !local)
             .opacity(store.isOffline && !local ? 0.4 : 1)
-            Menu { SongMenu(song: song) } label: { Image(systemName: "ellipsis").frame(width: 32, height: 44) }
+            Menu { SongMenu(song: song) } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(.rect) }
+                .padding(.trailing, -10)
                 .foregroundStyle(.secondary)
                 .accessibilityLabel("Optionen für \(song.title)")
         }
+        .listRowBackground(Color.clear)
         .contextMenu { SongMenu(song: song) }
         .swipeActions(edge: .leading) {
             Button("Als Nächstes", systemImage: "text.line.first.and.arrowtriangle.forward") { player.playNext([song]) }.tint(.indigo)
         }
+    }
+
+    /// Bewegt sich nur, solange wirklich etwas läuft.
+    private var bars: some View {
+        Image(systemName: "waveform").symbolEffect(.variableColor.iterative, options: .repeating, isActive: player.isPlaying && !still)
     }
 }
 
@@ -199,9 +217,9 @@ struct Tile: View {
     var round = false
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Cover(id: cover, symbol: symbol, radius: round ? 200 : 10)
-            Text(title).font(.subheadline.weight(.medium))
-            Text(subtitle ?? " ").font(.caption).foregroundStyle(.secondary)
+            Cover(id: cover, symbol: symbol, radius: round ? 200 : 14)
+            Text(title).font(.subheadline.weight(.semibold)).padding(.top, 3)
+            Text(subtitle ?? " ").font(.footnote).foregroundStyle(.secondary)
         }
         .lineLimit(1)
         .contentShape(.rect)
@@ -233,7 +251,7 @@ struct IndexRail: View {
         GeometryReader { geo in
             let step = min(geo.size.height / CGFloat(max(letters.count, 1)), 18)
             VStack(spacing: 0) {
-                ForEach(letters, id: \.self) { Text($0).font(.system(size: 10, weight: .semibold)).frame(width: 22, height: step) }
+                ForEach(letters, id: \.self) { Text($0).font(.system(size: 11, weight: .semibold)).frame(width: 22, height: step) }
             }
             .foregroundStyle(.tint)
             .contentShape(.rect)

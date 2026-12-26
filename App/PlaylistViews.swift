@@ -61,7 +61,7 @@ struct PlaylistView: View {
     var body: some View {
         Loader { try await store.call("getPlaylist", [("id", playlist.id)]).playlist?.entry ?? [] } content: { songs in
             List {
-                HStack { PlayButtons(songs: songs); DownloadButton(songs: songs).buttonStyle(.borderless) }.listRowSeparator(.hidden)
+                HStack { PlayButtons(songs: songs); DownloadButton(songs: songs).buttonStyle(.borderless) }.listRowSeparator(.hidden).listRowBackground(Color.clear)
                 ForEach(songs.indices, id: \.self) { i in
                     SongRow(songs: songs, index: i).swipeActions(edge: .trailing) {
                         Button("Entfernen", role: .destructive) {
@@ -128,7 +128,7 @@ struct SmartPlaylistView: View {
         if let playlist = store.smartPlaylists.first(where: { $0.id == id }) {
             Loader { try await store.resolve(playlist) } content: { songs in
                 List {
-                    PlayButtons(songs: songs).listRowSeparator(.hidden)
+                    PlayButtons(songs: songs).listRowSeparator(.hidden).listRowBackground(Color.clear)
                     SongRows(songs: songs)
                 }
                 .listStyle(.plain)

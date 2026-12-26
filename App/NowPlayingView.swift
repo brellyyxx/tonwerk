@@ -69,19 +69,22 @@ private struct SeekBar: UIViewRepresentable {
 private struct Backdrop: View {
     var id: String?
     @State private var image: UIImage?
+    @State private var dim = 1.0
     var body: some View {
         ZStack {
             Color(white: 0.16)
             if let image {
                 // Bewusst gestreckt: So laufen die Farben von oben nach unten wie im Cover.
-                Image(uiImage: image).resizable().blur(radius: 55, opaque: true).saturation(1.25).transition(.opacity)
+                Image(uiImage: image).resizable().blur(radius: 55, opaque: true).saturation(1.25)
+                    // Helle Cover werden genau so weit abgedunkelt, dass weiße Schrift lesbar bleibt, dunkle behalten ihre Farbe.
+                    .colorMultiply(Color(white: dim)).transition(.opacity)
             }
-            LinearGradient(colors: [.black.opacity(0.22), .black.opacity(0.3)], startPoint: .top, endPoint: .bottom)
         }
         .animation(.easeInOut(duration: 0.6), value: image)
         .task(id: id) {
             let new = id == nil ? nil : await Covers.shared.image(id!, size: 300)
-            if !Task.isCancelled { image = new }
+            let tone = await Covers.shared.tone(id)
+            if !Task.isCancelled { (image, dim) = (new, tone?.dim ?? 1) }
         }
         .accessibilityHidden(true)
     }
@@ -101,7 +104,7 @@ private struct Timeline: View {
                 Spacer()
                 Text("−" + time(player.duration - position))
             }
-            .font(.caption.monospaced()).opacity(0.65)
+            .font(.footnote.weight(.medium).monospacedDigit()).opacity(0.85)
         }
     }
 }
@@ -149,7 +152,7 @@ struct NowPlayingView: View {
 
     private func page(_ song: Song) -> some View {
         let filled = filledSetting && width == .compact
-        let cover = Cover(id: song.coverArt, large: true, symbol: song.isRadio ? "antenna.radiowaves.left.and.right" : "music.note", radius: filled ? 0 : 16)
+        let cover = Cover(id: song.coverArt, large: true, symbol: song.isRadio ? "antenna.radiowaves.left.and.right" : "music.note", radius: filled ? 0 : 24)
         return VStack(spacing: 0) {
             Button { dismiss() } label: {
                 Image(systemName: "chevron.down").font(.body.bold()).frame(width: 40, height: 40).background(.black.opacity(0.28), in: .circle)
@@ -190,16 +193,16 @@ struct NowPlayingView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(song.title).font(.title2.weight(.heavy)).accessibilityIdentifier("nowTitle")
-                    Text(song.artist ?? "").font(.subheadline.weight(.medium)).opacity(0.75)
-                    if let album = song.album { Text(album).font(.subheadline.weight(.medium)).opacity(0.75) }
+                    Text(song.title).font(.display(.title2)).minimumScaleFactor(0.75).accessibilityIdentifier("nowTitle")
+                    Text(song.artist ?? "").font(.body.weight(.medium)).opacity(0.85)
+                    if let album = song.album { Text(album).font(.subheadline).opacity(0.85) }
                 }
                 .lineLimit(1)
                 Spacer()
                 if !song.isRadio { Heart(id: song.id, server: song.starred, song: song).opacity(0.8) }
             }
             HStack {
-                if showStars, !song.isRadio { Stars(id: song.id, server: song.userRating, gap: 12).opacity(0.6).padding(.leading, 4) }
+                if showStars, !song.isRadio { Stars(id: song.id, server: song.userRating, gap: 6).opacity(0.85).padding(.leading, -6) }
                 Spacer()
                 if showBadge {
                     Text(song.qualityLabel).font(.caption2.weight(.semibold))
@@ -212,7 +215,8 @@ struct NowPlayingView: View {
     private var controls: some View {
         HStack {
             Button { player.toggleShuffle() } label: { Image(systemName: "shuffle").font(.title3.weight(.semibold)).frame(width: 44, height: 44).contentShape(.rect) }
-                .foregroundStyle(player.isShuffled ? Theme.current : .white.opacity(0.8))
+                .foregroundStyle(player.isShuffled ? Theme.current : .white.opacity(0.85))
+                .background { if player.isShuffled { Circle().fill(.white.opacity(0.16)) } }
                 .accessibilityLabel("Zufallswiedergabe").accessibilityValue(player.isShuffled ? "ein" : "aus")
             Spacer()
             Button { player.back() } label: { Image(systemName: "backward.fill").font(.largeTitle).frame(width: 56, height: 56).contentShape(.rect) }.accessibilityLabel("Zurück")
@@ -226,7 +230,8 @@ struct NowPlayingView: View {
                 .accessibilityLabel("Weiter").accessibilityIdentifier("skip")
             Spacer()
             Button { player.cycleRepeat() } label: { Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat").font(.title3.weight(.semibold)).frame(width: 44, height: 44).contentShape(.rect) }
-                .foregroundStyle(player.repeatMode == .off ? .white.opacity(0.8) : Theme.current)
+                .foregroundStyle(player.repeatMode == .off ? .white.opacity(0.85) : Theme.current)
+                .background { if player.repeatMode != .off { Circle().fill(.white.opacity(0.16)) } }
                 .accessibilityLabel("Wiederholen").accessibilityValue(player.repeatMode == .off ? "aus" : player.repeatMode == .one ? "Titel" : "alle")
         }
         .buttonStyle(.plain)
@@ -258,7 +263,9 @@ struct NowPlayingView: View {
                 if !song.isRadio { Divider(); SongMenu(song: song) }
             } label: { icon("Mehr", "ellipsis") }
         }
-        .font(.title3.weight(.semibold)).opacity(0.8)
+        .font(.title3.weight(.semibold))
+        .padding(.horizontal, 14).padding(.vertical, 4)
+        .background(.white.opacity(0.14), in: .capsule)
     }
 }
 
@@ -272,6 +279,7 @@ struct QueueView: View {
                     Text("AutoMix")
                     Text("Spielt am Ende ähnliche Titel weiter")
                 }
+                .listRowBackground(Color.white.opacity(0.1))
                 Section("Als Nächstes") {
                     ForEach(player.queue.dropFirst(player.index + 1)) { entry in
                         Button { player.jump(to: entry) } label: {
@@ -286,10 +294,12 @@ struct QueueView: View {
                         }
                         .foregroundStyle(.primary)
                     }
+                    .listRowBackground(Color.white.opacity(0.1))
                     .onDelete { player.removeUpcoming($0) }
                     .onMove { player.moveUpcoming($0, $1) }
                 }
             }
+            .scrollContentBackground(.hidden)
             .environment(\.editMode, .constant(.active))
             .navigationTitle("Warteschlange").navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -300,7 +310,9 @@ struct QueueView: View {
                 }
             }
         }
+        .environment(\.colorScheme, .dark).tint(.white)
         .presentationDetents([.medium, .large])
+        .presentationBackground { Backdrop(id: player.song?.coverArt).overlay(.black.opacity(0.4)) }
     }
 }
 

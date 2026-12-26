@@ -40,13 +40,17 @@ enum SettingsPage: String, CaseIterable {
 }
 
 struct SettingsView: View {
+    @AppStorage("accent") private var choice = 4
+    @AppStorage("accentHex") private var hex = "#22C5A8"
     var body: some View {
+        let accent = Theme.color(choice, hex)
         List {
             Section {
                 ForEach(SettingsPage.allCases, id: \.self) { page in
                     NavigationLink(value: Route.settings(page)) {
                         HStack(spacing: 16) {
-                            Image(systemName: page.symbol).font(.title3).foregroundStyle(.tint).frame(width: 30).accessibilityHidden(true)
+                            Image(systemName: page.symbol).font(.body.weight(.semibold)).foregroundStyle(Theme.label(on: accent))
+                                .frame(width: 38, height: 38).background(accent, in: .rect(cornerRadius: 10)).accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(page.rawValue).font(.headline)
                                 Text(page.detail).font(.subheadline).foregroundStyle(.secondary)
@@ -184,7 +188,7 @@ private struct LookSettings: View {
                     ForEach(Theme.accents.indices, id: \.self) { i in
                         Button { accent = i } label: {
                             Circle().fill(Theme.accents[i].color).frame(width: 30, height: 30)
-                                .overlay { if accent == i { Image(systemName: "checkmark").font(.footnote.bold()).foregroundStyle(.white) } }
+                                .overlay { if accent == i { Image(systemName: "checkmark").font(.footnote.bold()).foregroundStyle(Theme.label(on: Theme.accents[i].color)) } }
                                 .frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .accessibilityLabel(Theme.accents[i].name).accessibilityAddTraits(accent == i ? .isSelected : [])

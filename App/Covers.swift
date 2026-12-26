@@ -4,7 +4,18 @@ actor Covers {
     static let shared = Covers()
     private let memory = NSCache<NSString, UIImage>()
 
-    init() { memory.countLimit = 300 }
+    private var tones: [String: Tone] = [:]
+
+    init() { memory.totalCostLimit = 150_000_000 }
+
+    func tone(_ id: String?) async -> Tone? {
+        guard let id else { return nil }
+        if let hit = tones[id] { return hit }
+        guard let image = await image(id, size: 300) else { return nil }
+        let tone = Tone(image)
+        tones[id] = tone
+        return tone
+    }
 
     /// Lädt aus Speicher, Festplatte oder vom Server. iOS räumt den Caches-Ordner bei Platzmangel selbst auf.
     func image(_ id: String, size: Int) async -> UIImage? {
@@ -20,7 +31,7 @@ actor Covers {
         }
         guard let data, let image = UIImage(data: data) else { return nil }
         if !FileManager.default.fileExists(atPath: file.path) { try? data.write(to: file, options: .atomic) }
-        memory.setObject(image, forKey: key as NSString)
+        memory.setObject(image, forKey: key as NSString, cost: Int(image.size.width * image.size.height * 4))
         return image
     }
 }
@@ -29,7 +40,7 @@ struct Cover: View {
     var id: String?
     var large = false
     var symbol = "music.note"
-    var radius: CGFloat = 10
+    var radius: CGFloat = 12
     @State private var image: UIImage?
 
     var body: some View {
@@ -43,10 +54,12 @@ struct Cover: View {
                 }
             }
             .clipShape(.rect(cornerRadius: radius))
+            // Haarlinie, damit dunkle Cover auf dunklem Grund eine Kante behalten.
+            .overlay { if radius > 0 { RoundedRectangle(cornerRadius: radius).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) } }
             .accessibilityHidden(true)
             .task(id: id) {
                 image = nil
-                if let id { image = await Covers.shared.image(id, size: large ? 600 : 300) }
+                if let id { image = await Covers.shared.image(id, size: large ? 1000 : 300) }
             }
     }
 }

@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import Tonwerk
 
@@ -72,6 +73,28 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(SongSort.album.apply(to: songs, down: true).map(\.id), ["2", "1", "3"])
         XCTAssertEqual(SongSort.title.apply(to: songs, down: true).map(\.id), ["3", "2", "1"])
         XCTAssertEqual(SongSort.plays.apply(to: songs, down: true).map(\.id), ["2", "3", "1"])
+    }
+
+    /// Schrift muss auf jeder Coverfarbe lesbar sein.
+    func testToneContrast() {
+        func contrast(_ a: Double, _ b: Double) -> Double { (max(a, b) + 0.05) / (min(a, b) + 0.05) }
+        func linear(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+        func srgb(_ v: Double) -> Double { v <= 0.0031308 ? v * 12.92 : 1.055 * pow(v, 1 / 2.4) - 0.055 }
+        for p in [[1, 1, 1], [0, 0, 0], [1, 1, 0], [1, 0, 0], [0, 0, 1], [0, 1, 1], [0.5, 0.5, 0.5], [1, 0.6, 0.2]] as [[Double]] {
+            let tone = Tone(pixels: [p]), d = tone.fitted(dark: true), h = tone.fitted(dark: false)
+            let dark = Tone.luminance(d.r, d.g, d.b), light = Tone.luminance(h.r, h.g, h.b)
+            // secondaryLabel dunkel: 235/235/245 mit 60 %.
+            let gray = zip([d.r, d.g, d.b], [235.0, 235, 245]).map { linear(srgb($0) * 0.4 + $1 / 255 * 0.6) }
+            XCTAssertGreaterThanOrEqual(contrast(Tone.luminance(gray[0], gray[1], gray[2]), dark), 4.5, "\(p)")
+            XCTAssertGreaterThanOrEqual(contrast(0, light), 12, "\(p)")
+            let peak = Tone.luminance(linear(p[0] * tone.dim), linear(p[1] * tone.dim), linear(p[2] * tone.dim))
+            XCTAssertGreaterThanOrEqual(contrast(1, peak), 4.5, "\(p)")
+        }
+        // Eine kräftige Fläche gewinnt gegen viel Grau.
+        let mixed = Tone(pixels: Array(repeating: [0.5, 0.5, 0.5], count: 12) + Array(repeating: [0.9, 0.1, 0.1], count: 4))
+        XCTAssertGreaterThan(mixed.red, mixed.blue * 3)
+        XCTAssertEqual(Theme.label(on: .orange), .black)
+        XCTAssertEqual(Theme.label(on: Color(red: 0, green: 0.2, blue: 0.8)), .white)
     }
 
     func testDowntify() throws {

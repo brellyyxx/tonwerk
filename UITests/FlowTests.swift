@@ -167,6 +167,23 @@ final class FlowTests: XCTestCase {
         shot("34-sortiert")
     }
 
+    /// Nur Bilder: helles Design und sehr große Schrift.
+    func testZLook() {
+        for (i, extra) in [["-appearance", "1"], ["-appearance", "2"], ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]].enumerated() {
+            app.launchArguments = ["-offlineMode", "NO"] + extra
+            app.launch()
+            waitFor(app.staticTexts["Neu hinzugefügt"]); sleep(3); shot("4\(i)-start")
+            if i == 1 {
+                app.swipeLeft(); app.scrollViews.firstMatch.swipeUp(); sleep(1); shot("48-start-unten")
+            }
+            openAlbum(i == 1 ? "Klangfarben" : "Klares Wasser"); sleep(2); shot("5\(i)-album")
+            for _ in 1...2 { app.navigationBars.buttons.firstMatch.tap(); sleep(1) }
+            shot("6\(i)-mediathek")
+            app.buttons["miniPlayer"].tap(); sleep(2); shot("7\(i)-player")
+            app.buttons["Player schließen"].tap(); sleep(1)
+        }
+    }
+
     /// Echter Downtify-Server. Suche und Download hängen von YouTube ab, deshalb sind nur Anmeldung und Bedienung Pflicht.
     func testZZDowntify() throws {
         continueAfterFailure = false
