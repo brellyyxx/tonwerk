@@ -89,15 +89,24 @@ struct DownloadButton: View {
     }
 }
 
+/// Label würde sein Symbol in Listen in der Akzentfarbe zeichnen, auf dem gefüllten Knopf also unsichtbar.
+private struct ButtonText: View {
+    var title, symbol: String
+    init(_ title: String, _ symbol: String) { (self.title, self.symbol) = (title, symbol) }
+    var body: some View {
+        HStack(spacing: 8) { Image(systemName: symbol).accessibilityHidden(true); Text(title) }.frame(maxWidth: .infinity)
+    }
+}
+
 struct PlayButtons: View {
     var songs: [Song]
     var body: some View {
         let playable = Store.shared.isOffline ? songs.filter { Downloads.shared.has($0.id) } : songs
         HStack {
-            Button { Player.shared.play(playable) } label: { Label("Abspielen", systemImage: "play.fill").frame(maxWidth: .infinity) }
+            Button { Player.shared.play(playable) } label: { ButtonText("Abspielen", "play.fill") }
                 .buttonStyle(.borderedProminent)
                 .accessibilityIdentifier("playAll")
-            Button { Player.shared.play(playable, shuffle: true) } label: { Label("Zufall", systemImage: "shuffle").frame(maxWidth: .infinity) }
+            Button { Player.shared.play(playable, shuffle: true) } label: { ButtonText("Zufall", "shuffle") }
                 .buttonStyle(.bordered)
         }
         .buttonBorderShape(.capsule).controlSize(.large).lineLimit(1)

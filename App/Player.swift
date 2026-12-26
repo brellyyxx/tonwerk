@@ -24,7 +24,11 @@ final class Player {
     }
 
     var song: Song? { queue.indices.contains(index) ? queue[index].song : nil }
-    var duration: Double { Double(song?.duration ?? 0) }
+    var duration: Double {
+        if let known = song?.duration, known > 0 { return Double(known) }
+        let length = current?.duration.seconds ?? 0
+        return length.isFinite ? length : 0
+    }
 
     @ObservationIgnored private let av = AVQueuePlayer()
     @ObservationIgnored private var original: [Entry] = []
