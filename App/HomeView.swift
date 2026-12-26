@@ -35,14 +35,14 @@ struct HomeView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 26) {
+            VStack(alignment: .leading, spacing: 0) {
                 if store.isOffline {
                     HStack {
                         Label(store.offlineMode ? "Offline-Modus" : "Kein Netz", systemImage: "wifi.slash")
                         Spacer()
                         if store.offlineMode { Button("Ausschalten") { store.offlineMode = false } }
                     }
-                    .padding().background(.quaternary, in: .rect(cornerRadius: 12)).padding(.horizontal)
+                    .padding().background(.quaternary, in: .rect(cornerRadius: 12)).padding(.horizontal).padding(.bottom, 26)
                 }
                 ForEach(sections.filter(\.on)) { Shelf(kind: $0.kind).id("\($0.kind)-\(reload)") }
             }
@@ -77,7 +77,8 @@ private struct Shelf: View {
     @State private var store = Store.shared
 
     var body: some View {
-        content.task(id: store.isOffline) {
+        // Der VStack ist auch ohne Inhalt vorhanden, sonst würde .task nie starten.
+        VStack(spacing: 0) { content.padding(.bottom, 26) }.frame(maxWidth: .infinity).task(id: store.isOffline) {
             failed = false
             do {
                 switch kind {
@@ -149,7 +150,7 @@ private struct Shelf: View {
     private func quick(_ title: String, _ symbol: String, _ action: @escaping @MainActor () async throws -> Void) -> some View {
         Button { store.perform(action) } label: {
             VStack(spacing: 8) {
-                Image(systemName: symbol).font(.title3).foregroundStyle(.tint)
+                Image(systemName: symbol).font(.title3).frame(height: 26).foregroundStyle(.tint)
                 Text(title).font(.caption.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity).padding(.vertical, 14).background(.quaternary.opacity(0.6), in: .rect(cornerRadius: 14))
