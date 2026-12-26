@@ -164,8 +164,9 @@ extension View {
     /// Ohne Navigationsleiste braucht die Uhrzeit einen weichen Schutz vor durchlaufendem Inhalt.
     func rootPage() -> some View {
         toolbar(.hidden, for: .navigationBar).overlay(alignment: .top) {
-            Rectangle().fill(.ultraThinMaterial).mask(LinearGradient(colors: [.black, .black, .clear], startPoint: .top, endPoint: .bottom))
-                .frame(height: 8).ignoresSafeArea(edges: .top).allowsHitTesting(false)
+            Color.clear.frame(height: 10)
+                .background(LinearGradient(colors: [Color(.systemBackground).opacity(0.9), Color(.systemBackground).opacity(0.75), .clear], startPoint: .top, endPoint: .bottom), ignoresSafeAreaEdges: .top)
+                .allowsHitTesting(false)
         }
     }
 }
@@ -189,8 +190,8 @@ struct Pill: ButtonStyle {
         var body: some View {
             let color = Theme.color(accent, hex)
             configuration.label
-                .font(.headline).lineLimit(1).minimumScaleFactor(0.75)
-                .padding(.horizontal, style.wide ? 18 : 0)
+                .font(.headline).lineLimit(1).minimumScaleFactor(0.6)
+                .padding(.horizontal, style.wide ? 14 : 0)
                 .frame(maxWidth: style.wide ? .infinity : nil, minHeight: 50).frame(minWidth: 50)
                 .foregroundStyle(style.filled ? style.plain ? Color(.systemBackground) : Theme.label(on: color) : .primary)
                 .background(style.filled ? AnyShapeStyle(style.plain ? Color.primary : color) : AnyShapeStyle(Color.primary.opacity(0.16)), in: .capsule)

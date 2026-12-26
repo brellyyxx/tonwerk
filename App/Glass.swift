@@ -14,7 +14,9 @@ struct Glass: ViewModifier {
                 shape.fill(.black.opacity(0.4)).blur(radius: 14).offset(y: 8)
                 ZStack {
                     if opaque { Color(.secondarySystemBackground) } else {
-                        Lens(radius: radius)
+                        Rectangle().fill(.ultraThinMaterial)
+                        // Leicht weich, damit gebrochene Schrift nicht zackig wirkt.
+                        Lens(radius: radius).blur(radius: 2)
                         Color(.systemBackground).opacity(0.28)
                         LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.02), .white.opacity(0.07)], startPoint: .top, endPoint: .bottom)
                     }
@@ -77,11 +79,10 @@ private struct Lens: UIViewRepresentable {
     }
 }
 
-/// Unschärfe plus drei Ringe am Rand, die den echten Inhalt dahinter live und zur Mitte hin versetzt zeigen. So bricht auch eine dicke Glaskante.
-/// Die Ringe nutzen _UIPortalView, eine private Klasse von UIKit. Fehlt sie einmal, bleibt es bei der Unschärfe.
+/// Vier Ringe am Rand, die den echten Inhalt dahinter live und zur Mitte hin versetzt zeigen. So bricht auch eine dicke Glaskante.
+/// Die Ringe nutzen _UIPortalView, eine private Klasse von UIKit. Fehlt sie einmal, bleibt nur die Unschärfe darunter.
 private final class LensView: UIView {
     var radius: CGFloat = 0
-    private let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterial))
     private var rings: [(ring: UIView, portal: UIView, shift: CGFloat)] = []
     private weak var source: UIView?
     private var tries = 0
@@ -90,9 +91,8 @@ private final class LensView: UIView {
         super.init(frame: frame)
         isUserInteractionEnabled = false
         accessibilityElementsHidden = true
-        addSubview(blur)
         guard let type = NSClassFromString("_UIPortalView") as? UIView.Type, type.instancesRespond(to: NSSelectorFromString("setSourceView:")) else { return }
-        rings = [26, 14, 6].map { shift in
+        rings = [20, 12, 6, 2].map { shift in
             let ring = UIView(), portal = type.init(frame: .zero)
             ring.addSubview(portal)
             ring.layer.mask = CAShapeLayer()
@@ -122,7 +122,6 @@ private final class LensView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        blur.frame = bounds
         guard window != nil, !rings.isEmpty, bounds.width > 0, bounds.height > 0 else { return }
         if source == nil {
             guard let found = Self.tabs(window?.rootViewController), !isDescendant(of: found) else {
@@ -140,9 +139,9 @@ private final class LensView: UIView {
         CATransaction.setDisableActions(true)
         for (i, r) in rings.enumerated() {
             r.ring.frame = bounds
-            let outer = bounds.insetBy(dx: CGFloat(i) * 3.5, dy: CGFloat(i) * 3.5), inner = outer.insetBy(dx: 3.5, dy: 3.5)
-            let path = UIBezierPath(roundedRect: outer, cornerRadius: max(min(radius, bounds.height / 2) - CGFloat(i) * 3.5, 0))
-            path.append(UIBezierPath(roundedRect: inner, cornerRadius: max(min(radius, bounds.height / 2) - CGFloat(i + 1) * 3.5, 0)))
+            let outer = bounds.insetBy(dx: CGFloat(i) * 3, dy: CGFloat(i) * 3), inner = outer.insetBy(dx: 3, dy: 3)
+            let path = UIBezierPath(roundedRect: outer, cornerRadius: max(min(radius, bounds.height / 2) - CGFloat(i) * 3, 0))
+            path.append(UIBezierPath(roundedRect: inner, cornerRadius: max(min(radius, bounds.height / 2) - CGFloat(i + 1) * 3, 0)))
             let mask = r.ring.layer.mask as? CAShapeLayer
             mask?.frame = bounds
             mask?.fillRule = .evenOdd
@@ -169,15 +168,25 @@ struct GlassPress: ButtonStyle {
     }
 }
 
-/// Runde Glasknöpfe in der Navigationsleiste.
-struct RoundLabel: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.icon.font(.system(size: 16, weight: .semibold)).frame(width: 36, height: 36)
+/// Runde Glasknöpfe. Kein Label, denn dessen Stil verwirft die Navigationsleiste.
+struct RoundIcon: View {
+    var title, symbol: String
+    init(_ title: String, _ symbol: String) { (self.title, self.symbol) = (title, symbol) }
+    var body: some View {
+        Image(systemName: symbol).font(.system(size: 16, weight: .semibold)).frame(width: 36, height: 36)
             .background(.ultraThinMaterial, in: .circle)
             .overlay { Circle().strokeBorder(LinearGradient(colors: [.white.opacity(0.45), .white.opacity(0.08), .white.opacity(0.2)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.8) }
-            .contentShape(.circle)
-            .accessibilityLabel { _ in configuration.title }
+            .contentShape(.circle).accessibilityLabel(title)
     }
+}
+
+/// Mit eigenem Zurück-Knopf schaltet iOS das Zurückwischen ab, hier kommt es wieder.
+extension UINavigationController: UIGestureRecognizerDelegate {
+    override open func viewDidLoad() {
+        super.viewDidLoad()
+        interactivePopGestureRecognizer?.delegate = self
+    }
+    public func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool { viewControllers.count > 1 }
 }
 
 enum AppTab: String, CaseIterable {

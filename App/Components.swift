@@ -69,7 +69,7 @@ struct DownloadButton: View {
         let waiting = missing.contains { downloads.isPending($0.id) }
         Button { missing.isEmpty ? downloads.remove(songs.map(\.id)) : downloads.add(songs) } label: {
             if round {
-                Label("Herunterladen", systemImage: missing.isEmpty ? "checkmark" : waiting ? "ellipsis" : "arrow.down").labelStyle(RoundLabel())
+                RoundIcon("Herunterladen", missing.isEmpty ? "checkmark" : waiting ? "ellipsis" : "arrow.down")
             } else {
                 Image(systemName: missing.isEmpty ? "checkmark.circle.fill" : waiting ? "arrow.down.circle.dotted" : "arrow.down.circle")
                     .font(.title3).frame(width: 44, height: 44).contentShape(.rect)

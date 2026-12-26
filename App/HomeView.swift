@@ -161,7 +161,7 @@ private struct Shelf: View {
                     guard let album = try await store.albums("random", size: 1).first else { return }
                     Player.shared.play(try await store.albumSongs(album.id))
                 }
-                quick("Favoriten", "heart") {
+                quick("Favoriten", "star") {
                     Player.shared.play(try await store.call("getStarred2").starred2?.song ?? [], shuffle: true)
                 }
             }

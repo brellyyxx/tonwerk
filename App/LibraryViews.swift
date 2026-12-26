@@ -13,10 +13,10 @@ struct LibraryView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 RootHeader(title: "Mediathek") {
-                    Menu("Mediathek-Optionen", systemImage: "ellipsis") {
+                    Menu {
                         Toggle("Offline-Modus", systemImage: "wifi.slash", isOn: $store.offlineMode)
-                    }
-                    .labelStyle(RoundLabel()).tint(.primary)
+                    } label: { RoundIcon("Mediathek-Optionen", "ellipsis") }
+                    .tint(.primary)
                 }
                 .padding(.bottom, 6)
                 ForEach(rows, id: \.0) { row in
@@ -62,24 +62,20 @@ struct AlbumView: View {
                             NavigationLink(value: Route.artist(artist)) { Text(album.artist ?? "").font(.title3) }.buttonStyle(.borderless).fixedSize()
                         } else { Text(album.artist ?? "").font(.title3) }
                         Text([album.genre, album.year.map(String.init), songs.allSatisfy(\.isLossless) && !songs.isEmpty ? "Lossless" : nil, "\(songs.count) Titel"]
-                            .compactMap { $0 }.joined(separator: " · ")).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                            .compactMap { $0 }.joined(separator: " · ")).font(.footnote.weight(.semibold)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                         PlayButtons(songs: songs, plain: true).padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 8)
                     }
                     .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Color.clear)
                     let discs = Set(songs.map { $0.discNumber ?? 1 }).sorted()
-                    ForEach(discs, id: \.self) { disc in
-                        Section(discs.count > 1 ? "CD \(disc)" : "") {
-                            ForEach(songs.indices.filter { (songs[$0].discNumber ?? 1) == disc }, id: \.self) {
-                                SongRow(songs: songs, index: $0, numbered: true, owner: album.artist)
-                            }
-                        }
-                    }
+                    if discs.count > 1 {
+                        ForEach(discs, id: \.self) { disc in Section("CD \(disc)") { rows(songs, album, songs.indices.filter { (songs[$0].discNumber ?? 1) == disc }) } }
+                    } else { rows(songs, album, Array(songs.indices)) }
                 }
                 .listStyle(.plain)
                 .modifier(HeroPage(cover: album.coverArt, title: album.name))
                 .toolbar {
                     DownloadButton(songs: songs, round: true).tint(.primary)
-                    Menu("Album-Optionen", systemImage: "ellipsis") {
+                    Menu {
                         let starred = store.isStarred(album.id, album.starred)
                         Button(starred ? "Kein Favorit mehr" : "Favorit", systemImage: starred ? "star.slash" : "star") { store.setStar(!starred, album.id, param: "albumId", song: nil) }
                         Menu("Bewerten", systemImage: "star.leadinghalf.filled") {
@@ -88,12 +84,16 @@ struct AlbumView: View {
                         Button("Als Nächstes", systemImage: "text.line.first.and.arrowtriangle.forward") { Player.shared.playNext(songs) }
                         Button("Ans Ende der Warteschlange", systemImage: "text.append") { Player.shared.enqueue(songs) }
                         Button("Zu Playlist hinzufügen", systemImage: "text.badge.plus") { store.addToPlaylist = SongBatch(songs: songs) }
-                    }
-                    .labelStyle(RoundLabel()).tint(.primary)
+                    } label: { RoundIcon("Album-Optionen", "ellipsis") }
+                    .tint(.primary)
                 }
             }
         }
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func rows(_ songs: [Song], _ album: Album, _ indices: [Int]) -> some View {
+        ForEach(indices, id: \.self) { SongRow(songs: songs, index: $0, numbered: true, owner: album.artist) }
     }
 }
 
@@ -129,12 +129,12 @@ struct ArtistView: View {
                 }
                 .modifier(HeroPage(cover: artist.coverArt, title: artist.name))
                 .toolbar {
-                    Menu("Interpret-Optionen", systemImage: "ellipsis") {
+                    Menu {
                         let starred = store.isStarred(id, artist.starred)
                         Button(starred ? "Kein Favorit mehr" : "Favorit", systemImage: starred ? "star.slash" : "star") { store.setStar(!starred, id, param: "artistId", song: nil) }
                         Button("Alles herunterladen", systemImage: "arrow.down.circle") { store.perform { Downloads.shared.add(try await store.artistSongs(id)) } }
-                    }
-                    .labelStyle(RoundLabel()).tint(.primary)
+                    } label: { RoundIcon("Interpret-Optionen", "ellipsis") }
+                    .tint(.primary)
                 }
             }
         }
@@ -226,7 +226,7 @@ struct SortedSongs<Content: View>: View {
             if !Task.isCancelled { sorted = result }
         }
         .toolbar {
-            Menu("Sortieren", systemImage: "arrow.up.arrow.down") {
+            Menu {
                 Picker("Sortieren nach", selection: Binding { sort } set: { (sort, down) = ($0, $0.startsDown) }) {
                     ForEach(SongSort.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
@@ -234,8 +234,8 @@ struct SortedSongs<Content: View>: View {
                     Text(sort.orders.up).tag(false)
                     Text(sort.orders.down).tag(true)
                 }
-            }
-            .pickerStyle(.inline).labelStyle(RoundLabel()).tint(.primary)
+            } label: { RoundIcon("Sortieren", "arrow.up.arrow.down") }
+            .pickerStyle(.inline).tint(.primary)
         }
     }
 }
@@ -479,13 +479,13 @@ struct DownloadsView: View {
         .searchable(text: $filter, prompt: "Downloads durchsuchen")
         .navigationTitle("Downloads")
         .toolbar {
-            Menu("Download-Optionen", systemImage: "ellipsis") {
+            Menu {
                 Button("Ganze Mediathek laden", systemImage: "square.and.arrow.down.on.square") {
                     Store.shared.perform { library = try await Store.shared.allSongs(refresh: true); confirmAll = true }
                 }
                 Button("Alle Downloads löschen", systemImage: "trash", role: .destructive) { confirmDelete = true }.disabled(all.isEmpty)
-            }
-            .labelStyle(RoundLabel()).tint(.primary)
+            } label: { RoundIcon("Download-Optionen", "ellipsis") }
+            .tint(.primary)
         }
         .alert("Ganze Mediathek laden?", isPresented: $confirmAll) {
             Button("\(library.count) Titel laden") { downloads.add(library) }

@@ -95,8 +95,8 @@ final class FlowTests: XCTestCase {
             app.buttons["playPause"].tap()
             assertAdvances("\(album) spielt nach der Pause nicht")
             app.swipeDown(velocity: .fast)
-            app.navigationBars.buttons.firstMatch.tap()
-            app.navigationBars.buttons.firstMatch.tap()
+            app.navigationBars.buttons["Zurück"].firstMatch.tap()
+            app.navigationBars.buttons["Zurück"].firstMatch.tap()
         }
         open("Einstellungen")
         for (i, page) in ["Server & Mediathek", "Wiedergabe & Audio", "Darstellung", "Songtexte", "Scrobbeln & Statistik", "Downloads & Speicher"].enumerated() {
@@ -109,23 +109,23 @@ final class FlowTests: XCTestCase {
             if page == "Wiedergabe & Audio" {
                 app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Equalizer'")).firstMatch.tap()
                 waitFor(app.navigationBars["Equalizer"])
-                app.navigationBars.buttons.firstMatch.tap()
+                app.navigationBars.buttons["Zurück"].firstMatch.tap()
                 waitFor(app.navigationBars[page])
             }
             if page == "Darstellung" { app.buttons["Randlos"].tap() }
             if page == "Downloads & Speicher" {
                 app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Geladene Musik'")).firstMatch.tap()
                 waitFor(app.navigationBars["Downloads"])
-                app.navigationBars.buttons.firstMatch.tap()
+                app.navigationBars.buttons["Zurück"].firstMatch.tap()
                 waitFor(app.navigationBars[page])
             }
             shot("1\(i)-seite")
             if page == "Scrobbeln & Statistik" {
                 app.buttons["Hörstatistik"].tap()
                 waitFor(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Hörzeit, '")).firstMatch); sleep(1); shot("16-statistik")
-                app.navigationBars.buttons.firstMatch.tap()
+                app.navigationBars.buttons["Zurück"].firstMatch.tap()
             }
-            app.navigationBars.buttons.firstMatch.tap()
+            app.navigationBars.buttons["Zurück"].firstMatch.tap()
         }
         app.buttons["miniPlayer"].tap()
         waitFor(app.staticTexts["nowTitle"]); sleep(1); shot("17-randlos")
@@ -152,7 +152,7 @@ final class FlowTests: XCTestCase {
         let rows = app.buttons.matching(NSPredicate(format: "label MATCHES '(Flac|Ogg) Titel [0-9], .*0:30'"))
         waitFor(rows.firstMatch); sleep(1); shot("31-interpret")
         XCTAssertEqual(rows.count, 3)
-        for _ in 1...3 { app.navigationBars.buttons.firstMatch.tap(); sleep(1) }
+        for _ in 1...3 { app.navigationBars.buttons["Zurück"].firstMatch.tap(); sleep(1) }
 
         app.buttons["Titel"].firstMatch.tap()
         waitFor(rows.firstMatch); shot("32-titel")
@@ -180,7 +180,7 @@ final class FlowTests: XCTestCase {
                 app.swipeLeft(); app.scrollViews.firstMatch.swipeUp(); sleep(1); shot("48-start-unten")
             }
             openAlbum(i == 1 ? "Klangfarben" : "Klares Wasser"); sleep(2); shot("5\(i)-album")
-            for _ in 1...2 { app.navigationBars.buttons.firstMatch.tap(); sleep(1) }
+            for _ in 1...2 { app.navigationBars.buttons["Zurück"].firstMatch.tap(); sleep(1) }
             shot("6\(i)-mediathek")
             open("Suche"); sleep(3); shot("8\(i)-suche")
             app.buttons["miniPlayer"].tap(); sleep(2); shot("7\(i)-player")
@@ -234,7 +234,7 @@ final class FlowTests: XCTestCase {
         load.tap(); sleep(3); shot("23-laden")
         app.buttons["Text löschen"].firstMatch.tap()
         waitFor(app.staticTexts.matching(NSPredicate(format: "label ==[c] 'Warteschlange'")).firstMatch)
-        let retry = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Erneut laden: '")).firstMatch, limit = Date.now.addingTimeInterval(150)
+        let retry = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Erneut laden: '")).firstMatch, limit = Date.now.addingTimeInterval(60)
         while !app.staticTexts["Fertig"].exists, !retry.exists, Date.now < limit { sleep(1) }
         let done = app.staticTexts["Fertig"].exists
         shot("24-warteschlange")
@@ -287,8 +287,8 @@ final class FlowTests: XCTestCase {
         // Download
         app.buttons["Herunterladen"].firstMatch.tap()
         waitFor(app.buttons["Download entfernen"].firstMatch, 40)
-        app.navigationBars.buttons.firstMatch.tap()
-        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars.buttons["Zurück"].firstMatch.tap()
+        app.navigationBars.buttons["Zurück"].firstMatch.tap()
 
         // Ogg kann iOS nicht direkt: der Server wandelt um, Spulen startet den Stream neu.
         openAlbum("Ogg Album")
@@ -301,11 +301,11 @@ final class FlowTests: XCTestCase {
         XCTAssertGreaterThan(elapsed(), 8)
         assertAdvances("Umgewandelter Stream spielt nach dem Spulen nicht")
         app.swipeDown(velocity: .fast)
-        app.navigationBars.buttons.firstMatch.tap()
-        app.navigationBars.buttons.firstMatch.tap()
+        app.navigationBars.buttons["Zurück"].firstMatch.tap()
+        app.navigationBars.buttons["Zurück"].firstMatch.tap()
 
         // Offline aus dem Download spielen
-        app.buttons["Mediathek-Optionen"].firstMatch.tap()
+        app.buttons["Mediathek-Optionen"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         waitFor(app.buttons["Offline-Modus"].firstMatch); sleep(1)
         app.buttons["Offline-Modus"].firstMatch.tap(); sleep(1)
         app.buttons["Downloads"].firstMatch.tap()

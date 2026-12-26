@@ -46,22 +46,6 @@ struct TonwerkApp: App {
     @AppStorage("appearance") private var appearance = 2
     @State private var store = Store.shared
 
-    init() {
-        // Runder Zurück-Knopf wie die übrigen Glasknöpfe. So bleibt anders als bei einem eigenen Knopf das Zurückwischen erhalten.
-        let size = CGSize(width: 36, height: 36)
-        let back = UIGraphicsImageRenderer(size: size).image { c in
-            UIColor.black.withAlphaComponent(0.16).setFill()
-            c.cgContext.fillEllipse(in: CGRect(origin: .zero, size: size))
-            let arrow = UIImage(systemName: "chevron.backward", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold))!
-            arrow.draw(at: CGPoint(x: (size.width - arrow.size.width) / 2 - 1, y: (size.height - arrow.size.height) / 2))
-        }.withRenderingMode(.alwaysTemplate)
-        let normal = UINavigationBarAppearance(), edge = UINavigationBarAppearance()
-        edge.configureWithTransparentBackground()
-        for a in [normal, edge] { a.setBackIndicatorImage(back, transitionMaskImage: back) }
-        let bar = UINavigationBar.appearance()
-        (bar.standardAppearance, bar.scrollEdgeAppearance) = (normal, edge)
-    }
-
     var body: some Scene {
         WindowGroup {
             Group {
@@ -157,8 +141,9 @@ struct RootView: View {
             }
         }
         .overlay(alignment: .bottom) {
-            LinearGradient(colors: [.clear, Color(.systemBackground).opacity(0.8)], startPoint: .top, endPoint: .bottom)
-                .frame(height: player.barHeight + 30).ignoresSafeArea().allowsHitTesting(false)
+            Color.clear.frame(height: player.barHeight + 30)
+                .background(LinearGradient(colors: [.clear, Color(.systemBackground).opacity(0.85)], startPoint: .top, endPoint: .bottom), ignoresSafeAreaEdges: .bottom)
+                .allowsHitTesting(false)
         }
         .overlay(alignment: .bottom) {
             GlassBar(tab: $tab) { pops[tab, default: 0] += 1 }
@@ -205,8 +190,12 @@ struct Page<Content: View>: View {
                 case .homeEditor: HomeEditor().navigationTitle("Startseite").navigationBarTitleDisplayMode(.inline)
                 case .stats: StatsView()
                 } }
-                // Nur der Pfeil, ohne den Namen der vorigen Seite.
-                .toolbarRole(.editor)
+                .navigationBarBackButtonHidden()
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button { if !path.isEmpty { path.removeLast() } } label: { RoundIcon("Zurück", "chevron.backward") }.tint(.primary)
+                    }
+                }
                 .modifier(BarSpace())
             }
         }
