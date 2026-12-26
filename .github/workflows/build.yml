@@ -1,0 +1,41 @@
+name: IPA
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: which xcodegen || brew install xcodegen
+      - run: xcodegen
+      - name: Unsignierte IPA bauen
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          xcodebuild -project Tonwerk.xcodeproj -scheme Tonwerk -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build -quiet
+          mkdir -p build/Payload
+          cp -R build/Build/Products/Release-iphoneos/Tonwerk.app build/Payload/
+          (cd build && zip -qry ../Tonwerk-unsigned.ipa Payload)
+          plutil -p build/Payload/Tonwerk.app/Info.plist | grep -E 'MinimumOS|BundleIdentifier|ShortVersion'
+      - uses: actions/upload-artifact@v4
+        with: { name: ipa, path: Tonwerk-unsigned.ipa, if-no-files-found: error }
+      - name: Testserver
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: bash ci/server.sh
+      - name: Tests im Simulator
+        run: |
+          set -o pipefail
+          xcrun simctl list runtimes | grep iOS
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key|test("iOS-18")) | .value[] | select(.name|test("^iPhone 16"))][0].udid')
+          xcodebuild test -project Tonwerk.xcodeproj -scheme Tonwerk -destination "id=$id" -derivedDataPath build-test \
+            -resultBundlePath result.xcresult -quiet CODE_SIGN_IDENTITY=-
+      - name: Screenshots
+        if: always()
+        run: xcrun xcresulttool export attachments --path result.xcresult --output-path shots || true; cp "$RUNNER_TEMP/navi/log.txt" shots/server.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: shots }

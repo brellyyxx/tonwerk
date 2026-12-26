@@ -1,0 +1,169 @@
+import SwiftUI
+
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
+                     completionHandler: @escaping () -> Void) {
+        Downloads.shared.backgroundCompletion = completionHandler
+    }
+}
+
+enum Theme {
+    static let accents: [(name: String, color: Color)] = [
+        ("Türkis", Color(red: 0.13, green: 0.77, blue: 0.66)), ("Blau", .blue), ("Violett", .purple),
+        ("Pink", .pink), ("Orange", .orange), ("Grün", .green),
+    ]
+}
+
+@main
+struct TonwerkApp: App {
+    @UIApplicationDelegateAdaptor private var delegate: AppDelegate
+    @Environment(\.scenePhase) private var phase
+    @AppStorage("accent") private var accent = 0
+    @AppStorage("appearance") private var appearance = 2
+    @State private var store = Store.shared
+
+    var body: some Scene {
+        WindowGroup {
+            Group {
+                if store.api == nil { LoginView() } else { RootView() }
+            }
+            .tint(Theme.accents[min(max(accent, 0), Theme.accents.count - 1)].color)
+            .preferredColorScheme(appearance == 0 ? nil : appearance == 1 ? .light : .dark)
+        }
+        .onChange(of: phase) { if phase == .background { Player.shared.save() } }
+    }
+}
+
+struct ErrorAlert: ViewModifier {
+    var active = true
+    @State private var store = Store.shared
+    func body(content: Content) -> some View {
+        content.alert("Das hat nicht geklappt", isPresented: Binding { active && store.error != nil } set: { if !$0 { store.error = nil } }) {
+            Button("OK") {}
+        } message: { Text(store.error ?? "") }
+    }
+}
+
+struct LoginView: View {
+    @State private var address = ""
+    @State private var user = ""
+    @State private var password = ""
+    @State private var busy = false
+    @State private var message: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("https://musik.example.de", text: $address)
+                        .keyboardType(.URL).textContentType(.URL)
+                        .accessibilityIdentifier("address")
+                    TextField("Benutzername", text: $user).textContentType(.username)
+                    SecureField("Passwort", text: $password).textContentType(.password)
+                } header: { Text("Dein Navidrome-Server") } footer: {
+                    Text("Im Heimnetz ohne HTTPS gib http:// und den Port mit an, z. B. http://192.168.1.10:4533.")
+                }
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                if let message { Text(message).foregroundStyle(.red) }
+                Button {
+                    busy = true
+                    message = nil
+                    Task {
+                        do { try await Store.shared.login(address: address, user: user, password: password) } catch { message = error.localizedDescription }
+                        busy = false
+                    }
+                } label: {
+                    HStack { Text("Verbinden"); if busy { Spacer(); ProgressView() } }
+                }
+                .disabled(busy || address.isEmpty || user.isEmpty || password.isEmpty)
+            }
+            .navigationTitle("Tonwerk")
+        }
+    }
+}
+
+struct RootView: View {
+    @State private var store = Store.shared
+    @State private var player = Player.shared
+
+    var body: some View {
+        TabView {
+            Tab("Start", systemImage: "house.fill") { Page { HomeView() } }
+            Tab("Suche", systemImage: "magnifyingglass") { Page { SearchView() } }
+            Tab("Mediathek", systemImage: "music.note.list") { Page { LibraryView() } }
+            Tab("Einstellungen", systemImage: "gearshape.fill") { Page { SettingsView() } }
+        }
+        .sheet(isPresented: $player.isExpanded) { NowPlayingView() }
+        .sheet(item: Binding { player.isExpanded ? nil : store.addToPlaylist } set: { store.addToPlaylist = $0 }) { AddToPlaylistView(songs: $0.songs) }
+        .modifier(ErrorAlert(active: !player.isExpanded))
+    }
+}
+
+enum Route: Hashable {
+    case album(String), artist(String), playlist(Playlist), smart(UUID), genre(String)
+    case albumList(String, String), allAlbums, artists, songs, favorites, genres, playlists, radios, downloads
+}
+
+/// Navigation mit Mini-Player über der Tab-Leiste.
+struct Page<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View {
+        NavigationStack {
+            content.navigationDestination(for: Route.self) { route in
+                switch route {
+                case .album(let id): AlbumView(id: id)
+                case .artist(let id): ArtistView(id: id)
+                case .playlist(let p): PlaylistView(playlist: p)
+                case .smart(let id): SmartPlaylistView(id: id)
+                case .genre(let name): GenreView(name: name)
+                case .albumList(let type, let title): AlbumListView(type: type, title: title)
+                case .allAlbums: AllAlbumsView()
+                case .artists: ArtistsView()
+                case .songs: SongsView()
+                case .favorites: FavoritesView()
+                case .genres: GenresView()
+                case .playlists: PlaylistsView()
+                case .radios: RadiosView()
+                case .downloads: DownloadsView()
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { MiniPlayer() }
+    }
+}
+
+struct MiniPlayer: View {
+    @State private var player = Player.shared
+    var body: some View {
+        if let song = player.song {
+            HStack(spacing: 12) {
+                Button { player.isExpanded = true } label: {
+                    HStack(spacing: 12) {
+                        Cover(id: song.coverArt, symbol: song.isRadio ? "antenna.radiowaves.left.and.right" : "music.note", radius: 6).frame(width: 42)
+                        VStack(alignment: .leading) {
+                            Text(song.title).font(.subheadline.weight(.semibold))
+                            Text(song.artist ?? "").font(.caption).foregroundStyle(.secondary)
+                        }
+                        .lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(.rect)
+                }
+                .accessibilityIdentifier("miniPlayer")
+                .accessibilityHint("Öffnet den Player")
+                Button { player.toggle() } label: {
+                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.title3).frame(width: 44, height: 44)
+                }
+                .accessibilityLabel(player.isPlaying ? "Pause" : "Abspielen")
+                Button { player.skip() } label: { Image(systemName: "forward.fill").frame(width: 40, height: 44) }
+                    .accessibilityLabel("Nächster Titel")
+            }
+            .buttonStyle(.plain)
+            .padding(8)
+            .background(.regularMaterial, in: .rect(cornerRadius: 14))
+            .padding(.horizontal, 10)
+            .padding(.bottom, 6)
+        }
+    }
+}
