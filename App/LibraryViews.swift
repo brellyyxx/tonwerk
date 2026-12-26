@@ -20,7 +20,7 @@ struct LibraryView: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: type.isAccessibilitySize ? 300 : 150), spacing: 12)], spacing: 12) {
                     ForEach(tiles.indices, id: \.self) { i in
                         NavigationLink(value: tiles[i].2) {
-                            LibraryTile(title: tiles[i].0, symbol: tiles[i].1, cover: newest.isEmpty ? nil : newest[i % newest.count].coverArt)
+                            LibraryTile(title: tiles[i].0, symbol: tiles[i].1, album: newest.isEmpty ? nil : newest[i % newest.count])
                         }
                         .buttonStyle(.plain)
                     }
@@ -55,7 +55,7 @@ struct LibraryView: View {
 /// Kachel in der Farbe eines Covers aus der eigenen Sammlung.
 private struct LibraryTile: View {
     var title, symbol: String
-    var cover: String?
+    var album: Album?
     @State private var tone: Tone?
 
     var body: some View {
@@ -66,15 +66,15 @@ private struct LibraryTile: View {
         }
         .padding(16).frame(maxWidth: .infinity, minHeight: 124, alignment: .leading)
         .background(alignment: .topTrailing) {
-            if cover != nil {
-                Cover(id: cover, radius: 10).frame(width: 84).rotationEffect(.degrees(14)).shadow(color: .black.opacity(0.35), radius: 8, y: 4).offset(x: 14, y: -10)
+            if let album {
+                Cover(id: album.coverArt, radius: 10).frame(width: 84).rotationEffect(.degrees(14)).shadow(color: .black.opacity(0.35), radius: 8, y: 4).offset(x: 14, y: -10)
             }
         }
-        .background(tone?.color ?? Color(.secondarySystemGroupedBackground))
+        .background { if let tone { tone.color } else { Rectangle().fill(.tint.opacity(0.16)).background(Color(.secondarySystemGroupedBackground)) } }
         .clipShape(.rect(cornerRadius: 20))
         .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
         .contentShape(.rect)
-        .task(id: cover) { tone = await Covers.shared.tone(cover) }
+        .task(id: album?.coverArt) { tone = await Covers.shared.tone(album?.coverArt) }
     }
 }
 

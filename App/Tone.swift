@@ -48,11 +48,11 @@ struct Tone: Equatable, Sendable {
         dim = peak > 0.11 ? pow(0.11 / peak, 1 / 2.2) : 1
     }
 
-    /// Dunkel: Leuchtdichte höchstens 0,04, hell mindestens 0,80. Damit hält auch graue Nebenschrift dunkel 4,5:1.
+    /// Dunkel: Leuchtdichte höchstens 0,025, hell mindestens 0,80. Damit hält auch graue Nebenschrift dunkel 4,5:1.
     func fitted(dark: Bool) -> (r: Double, g: Double, b: Double) {
         let l = Self.luminance(red, green, blue)
         if dark {
-            if l > 0.04 { return (red * 0.04 / l, green * 0.04 / l, blue * 0.04 / l) }
+            if l > 0.025 { return (red * 0.025 / l, green * 0.025 / l, blue * 0.025 / l) }
             let lift = max(0.012 - l, 0)
             return (red + lift, green + lift, blue + lift)
         }

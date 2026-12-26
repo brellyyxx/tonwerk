@@ -80,7 +80,9 @@ final class LogicTests: XCTestCase {
         func contrast(_ a: Double, _ b: Double) -> Double { (max(a, b) + 0.05) / (min(a, b) + 0.05) }
         func linear(_ v: Double) -> Double { v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
         func srgb(_ v: Double) -> Double { v <= 0.0031308 ? v * 12.92 : 1.055 * pow(v, 1 / 2.4) - 0.055 }
-        for p in [[1, 1, 1], [0, 0, 0], [1, 1, 0], [1, 0, 0], [0, 0, 1], [0, 1, 1], [0.5, 0.5, 0.5], [1, 0.6, 0.2]] as [[Double]] {
+        // Der ganze Farbraum in groben Stufen.
+        for n in 0..<125 {
+            let p = [n / 25, n / 5 % 5, n % 5].map { Double($0) / 4 }
             let tone = Tone(pixels: [p]), d = tone.fitted(dark: true), h = tone.fitted(dark: false)
             let dark = Tone.luminance(d.r, d.g, d.b), light = Tone.luminance(h.r, h.g, h.b)
             // secondaryLabel dunkel: 235/235/245 mit 60 %.
