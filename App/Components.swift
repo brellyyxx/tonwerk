@@ -22,7 +22,7 @@ struct Loader<T, Content: View>: View {
                 } description: { Text(error) } actions: { Button("Erneut versuchen") { attempt += 1 } }
             } else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
         }
-        .task(id: "\(attempt)-\(store.isOffline)") { await run() }
+        .task(id: "\(attempt)-\(store.context)") { await run() }
         .refreshable { await run() }
     }
 
@@ -62,10 +62,11 @@ struct Heart: View {
     var id: String
     var server: String?
     var param = "id"
+    var song: Song?
     @State private var store = Store.shared
     var body: some View {
         let on = store.isStarred(id, server)
-        Button { store.setStar(!on, id, param: param) } label: {
+        Button { store.setStar(!on, id, param: param, song: song) } label: {
             Image(systemName: on ? "heart.fill" : "heart").font(.title3).frame(width: 44, height: 44)
         }
         .foregroundStyle(.tint)
@@ -121,7 +122,7 @@ struct SongMenu: View {
         Button("Als Nächstes", systemImage: "text.line.first.and.arrowtriangle.forward") { Player.shared.playNext([song]) }
         Button("Ans Ende der Warteschlange", systemImage: "text.append") { Player.shared.enqueue([song]) }
         Button("Zu Playlist hinzufügen", systemImage: "text.badge.plus") { store.addToPlaylist = SongBatch(songs: [song]) }
-        Button(starred ? "Kein Favorit mehr" : "Favorit", systemImage: starred ? "heart.slash" : "heart") { store.setStar(!starred, song.id) }
+        Button(starred ? "Kein Favorit mehr" : "Favorit", systemImage: starred ? "heart.slash" : "heart") { store.setStar(!starred, song.id, song: song) }
         Menu("Bewerten", systemImage: "star") {
             ForEach((0...5).reversed(), id: \.self) { n in
                 Button(n == 0 ? "Keine Bewertung" : String(repeating: "★", count: n)) { store.setRating(n, song.id) }
@@ -209,8 +210,9 @@ struct Tile: View {
 
 struct AlbumGrid: View {
     var albums: [Album]
+    @AppStorage("compactGrid") private var compact = false
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 16)], spacing: 18) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: compact ? 100 : 150), spacing: 16)], spacing: 18) {
             ForEach(albums) { album in
                 NavigationLink(value: Route.album(album.id)) { Tile(title: album.name, subtitle: album.artist, cover: album.coverArt) }
                     .buttonStyle(.plain)

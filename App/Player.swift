@@ -28,6 +28,11 @@ final class Player {
         didSet { UserDefaults.standard.set(crossfade, forKey: "crossfade"); prepareNext() }
     }
 
+    /// Aufeinanderfolgende Albumtitel trotz Überblendung nahtlos spielen.
+    var gaplessAlbums = UserDefaults.standard.bool(forKey: "gaplessAlbums") {
+        didSet { UserDefaults.standard.set(gaplessAlbums, forKey: "gaplessAlbums"); prepareNext() }
+    }
+
     var song: Song? { queue.indices.contains(index) ? queue[index].song : nil }
     var duration: Double {
         if let known = song?.duration, known > 0 { return Double(known) }
@@ -69,7 +74,7 @@ final class Player {
             NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
                 let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
                 let options = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
-                guard type == AVAudioSession.InterruptionType.ended.rawValue,
+                guard UserDefaults.standard.bool(forKey: "resumeAfterCall"), type == AVAudioSession.InterruptionType.ended.rawValue,
                       AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume) else { return }
                 MainActor.assumeIsolated { self?.play() }
             },
@@ -234,12 +239,18 @@ final class Player {
         guard queue.indices.contains(i), let source = source(queue[i].song) else { return }
         let item = AVPlayerItem(url: source.url(0))
         // Titel, die kürzer als zwei Überblendungen sind, schließen normal an.
-        let deck = crossfade > 0 && duration > crossfade * 2 ? idle : av
+        let deck = crossfade > 0 && duration > crossfade * 2 && !(gaplessAlbums && follows(song, queue[i].song)) ? idle : av
         let anchor = deck === av ? current : nil
         guard deck.canInsert(item, after: anchor) else { return }
         Equalizer.shared.attach(to: item)
         deck.insert(item, after: anchor)
         next = (item, queue[i], source.transcoded, deck)
+    }
+
+    private func follows(_ a: Song, _ b: Song) -> Bool {
+        guard let album = a.albumId, album == b.albumId, let first = a.track, let second = b.track else { return false }
+        let (discA, discB) = (a.discNumber ?? 1, b.discNumber ?? 1)
+        return discA == discB ? second == first + 1 : discB == discA + 1 && second == 1
     }
 
     /// Macht den vorgeladenen Titel zum aktuellen. Gibt false zurück, wenn es keinen gibt.
@@ -322,21 +333,24 @@ final class Player {
 
     private func songChanged() {
         scrobbled = false
-        if fade == nil { av.volume = gain }
+        refreshVolume()
         prepareNext()
         extendIfNeeded()
         updateInfo()
         save()
-        if let song, !song.isRadio, !Store.shared.isOffline {
+        if let song, !song.isRadio, !Store.shared.isOffline, UserDefaults.standard.bool(forKey: "scrobble") {
             Task { try? await Store.shared.call("scrobble", [("id", song.id), ("submission", "false")]) }
         }
     }
 
     /// ReplayGain: AVPlayer kann nur absenken, positive Werte werden auf 1 begrenzt.
     private var gain: Float {
-        let db = UserDefaults.standard.bool(forKey: "replayGain") ? song?.replayGain?.trackGain ?? 0 : 0
+        let mode = UserDefaults.standard.integer(forKey: "gainMode"), values = song?.replayGain
+        let db = mode == 0 ? 0 : (mode == 2 ? values?.albumGain : nil) ?? values?.trackGain ?? 0
         return Float(min(pow(10, db / 20), 1))
     }
+
+    func refreshVolume() { if fade == nil { av.volume = gain } }
 
     private func extendIfNeeded() {
         guard autoMix, repeatMode == .off, index == queue.count - 1, let seed = song, !seed.isRadio else { return }
@@ -371,9 +385,7 @@ final class Player {
     private func submitScrobble() {
         guard !scrobbled, let song, !song.isRadio else { return }
         scrobbled = true
-        let time = "\(Int(Date.now.timeIntervalSince1970 * 1000))"
-        // shortcut: offline gehörte Titel werden nicht nachgemeldet, bei Bedarf Warteschlange speichern
-        Task { try? await Store.shared.call("scrobble", [("id", song.id), ("time", time), ("submission", "true")]) }
+        History.shared.record(song)
     }
 
     private func stateChanged() {
@@ -415,6 +427,19 @@ final class Player {
             self?.seek(event.positionTime)
             return .success
         }
+        c.skipForwardCommand.preferredIntervals = [15]
+        c.skipBackwardCommand.preferredIntervals = [15]
+        c.skipForwardCommand.addTarget { [weak self] _ in if let self { self.seek(self.position + 15) }; return .success }
+        c.skipBackwardCommand.addTarget { [weak self] _ in if let self { self.seek(self.position - 15) }; return .success }
+        configureRemote()
+    }
+
+    func configureRemote() {
+        let c = MPRemoteCommandCenter.shared(), jump = UserDefaults.standard.bool(forKey: "skipButtons")
+        c.skipForwardCommand.isEnabled = jump
+        c.skipBackwardCommand.isEnabled = jump
+        c.nextTrackCommand.isEnabled = !jump
+        c.previousTrackCommand.isEnabled = !jump
     }
 
     private func updateInfo() {

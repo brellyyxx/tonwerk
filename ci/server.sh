@@ -4,7 +4,7 @@ set -euo pipefail
 dir="$RUNNER_TEMP/navi"; mkdir -p "$dir/music/flac" "$dir/music/ogg" "$dir/data"
 which ffmpeg >/dev/null || brew install ffmpeg
 for i in 1 2 3; do
-  ffmpeg -v error -y -f lavfi -i "color=c=0x$((i+1))050A0:s=600x600:d=1" -frames:v 1 "$dir/cover$i.jpg"
+  ffmpeg -v error -y -f lavfi -i "gradients=s=600x600:c0=0x1840$((i+4))0:c1=0xE09$((i+3))50:x0=300:y0=0:x1=300:y1=600:d=1" -frames:v 1 "$dir/cover$i.jpg"
   ffmpeg -v error -y -f lavfi -i "sine=frequency=$((220*i)):duration=30" -i "$dir/cover$i.jpg" -map 0:a -map 1:v -c:a flac -c:v copy -disposition:v attached_pic \
     -metadata title="Flac Titel $i" -metadata artist="Testband" -metadata album="Flac Album" -metadata track=$i -metadata date=2024 -metadata genre=Rock "$dir/music/flac/$i.flac"
   printf '[00:00.00]Zeile eins\n[00:02.00]Zeile zwei\n[00:06.00]Zeile drei\n[00:15.00]Zeile vier\n' > "$dir/music/flac/$i.lrc"

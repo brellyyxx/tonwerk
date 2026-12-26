@@ -56,6 +56,12 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(level(62, boost), -12, accuracy: 0.3)
     }
 
+    func testLyricsAndTop() {
+        let lines = LyricsSource.parse(lrc: "[ar:Wer]\n[00:12.50][01:02]Refrain\r\n[00:05.00] Anfang \nohne Zeit")
+        XCTAssertEqual(lines, [LyricLine(start: 5000, value: "Anfang"), LyricLine(start: 12500, value: "Refrain"), LyricLine(start: 62000, value: "Refrain")])
+        XCTAssertEqual(History.top(["b", "a", "b", "c", "a", "b"], 2).map(\.key), ["b", "a"])
+    }
+
     func testLinksAndErrors() throws {
         let api = try API(address: " http://host:4533/music/ ", user: "a+b", password: "geheim")
         let link = api.link("search3", [("query", "AC/DC & c++")]).absoluteString

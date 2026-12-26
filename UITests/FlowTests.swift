@@ -86,7 +86,25 @@ final class FlowTests: XCTestCase {
             app.navigationBars.buttons.firstMatch.tap()
         }
         app.tabBars.buttons["Einstellungen"].tap()
-        app.swipeUp(); sleep(1); shot("09-einstellungen")
+        for (i, page) in ["Server & Mediathek", "Wiedergabe & Audio", "Darstellung", "Songtexte", "Scrobbeln & Statistik", "Downloads & Speicher"].enumerated() {
+            let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", page)).firstMatch
+            waitFor(row)
+            row.tap()
+            waitFor(app.navigationBars[page])
+            sleep(1)
+            if page == "Server & Mediathek" { waitFor(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Navidrome'")).firstMatch) }
+            if page == "Darstellung" { app.buttons["Randlos"].tap() }
+            shot("1\(i)-seite")
+            if page == "Scrobbeln & Statistik" {
+                app.buttons["Hörstatistik"].tap()
+                waitFor(app.staticTexts["Top-Interpreten"]); sleep(1); shot("16-statistik")
+                app.navigationBars.buttons.firstMatch.tap()
+            }
+            app.navigationBars.buttons.firstMatch.tap()
+        }
+        app.buttons["miniPlayer"].tap()
+        waitFor(app.staticTexts["nowTitle"]); sleep(1); shot("17-randlos")
+        app.buttons["Player schließen"].tap()
         XCTAssertFalse(app.alerts.firstMatch.exists)
     }
 

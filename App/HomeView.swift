@@ -55,16 +55,25 @@ struct HomeView: View {
         }
         .sheet(isPresented: $editing) {
             NavigationStack {
-                List {
-                    ForEach($sections) { $s in Toggle(s.kind.title, isOn: $s.on) }
-                        .onMove { sections.move(fromOffsets: $0, toOffset: $1) }
-                }
-                .environment(\.editMode, .constant(.active))
+                HomeEditor()
                 .navigationTitle("Start anpassen").navigationBarTitleDisplayMode(.inline)
                 .toolbar { Button("Fertig") { editing = false } }
             }
-            .onDisappear { Folder.save(sections, "home.json") }
         }
+        .onChange(of: editing) { if !editing { sections = HomeSection.load() } }
+        .onAppear { sections = HomeSection.load() }
+    }
+}
+
+struct HomeEditor: View {
+    @State private var sections = HomeSection.load()
+    var body: some View {
+        List {
+            ForEach($sections) { $s in Toggle(s.kind.title, isOn: $s.on) }
+                .onMove { sections.move(fromOffsets: $0, toOffset: $1) }
+        }
+        .environment(\.editMode, .constant(.active))
+        .onChange(of: sections) { Folder.save(sections, "home.json") }
     }
 }
 
@@ -78,7 +87,7 @@ private struct Shelf: View {
 
     var body: some View {
         // Der VStack ist auch ohne Inhalt vorhanden, sonst würde .task nie starten.
-        VStack(spacing: 0) { content.padding(.bottom, 26) }.frame(maxWidth: .infinity).task(id: store.isOffline) {
+        VStack(spacing: 0) { content.padding(.bottom, 26) }.frame(maxWidth: .infinity).task(id: store.context) {
             failed = false
             do {
                 switch kind {

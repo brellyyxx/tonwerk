@@ -1,6 +1,6 @@
 import Foundation
 
-struct ReplayGain: Codable, Hashable { var trackGain: Double?; var trackPeak: Double? }
+struct ReplayGain: Codable, Hashable { var trackGain, albumGain: Double? }
 
 struct Song: Codable, Identifiable, Hashable {
     var id: String
@@ -53,6 +53,9 @@ struct Radio: Codable, Identifiable, Hashable {
     var song: Song { Song(id: "radio-\(id)", title: name, artist: "Radio", streamUrl: streamUrl) }
 }
 
+struct MusicFolder: Codable, Identifiable, Hashable { var id: Int; var name: String }
+struct ScanStatus: Codable { var scanning: Bool; var count: Int? }
+
 struct Genre: Codable, Hashable { var value: String; var songCount: Int? }
 
 struct LyricLine: Codable, Hashable { var start: Int?; var value: String }
@@ -71,6 +74,7 @@ struct Payload: Decodable {
     struct Playlists: Decodable { var playlist: [Playlist]? }
     struct Genres: Decodable { var genre: [Genre]? }
     struct Radios: Decodable { var internetRadioStation: [Radio]? }
+    struct Folders: Decodable { var musicFolder: [MusicFolder]? }
     struct LyricsList: Decodable { var structuredLyrics: [Lyrics]? }
 
     var status: String
@@ -87,6 +91,8 @@ struct Payload: Decodable {
     var songsByGenre, randomSongs, similarSongs2: SongList?
     var internetRadioStations: Radios?
     var lyricsList: LyricsList?
+    var musicFolders: Folders?
+    var scanStatus: ScanStatus?
 }
 
 enum Quality: Int, CaseIterable, Identifiable {

@@ -25,6 +25,14 @@ enum Folder {
     static let music = make(.applicationSupportDirectory, "music")
     static let covers = make(.cachesDirectory, "covers")
 
+    static func files(_ folder: URL) -> [URL] {
+        (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+    }
+    static func empty(_ folder: URL) { files(folder).forEach { try? FileManager.default.removeItem(at: $0) } }
+    @Sendable static func size(_ folder: URL) -> Int64 {
+        files(folder).reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) }
+    }
+
     static func load<T: Decodable>(_ type: T.Type, _ name: String) -> T? {
         (try? Data(contentsOf: data.appending(path: name))).flatMap { try? JSONDecoder().decode(type, from: $0) }
     }

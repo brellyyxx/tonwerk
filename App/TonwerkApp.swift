@@ -14,11 +14,24 @@ enum Theme {
     ]
 }
 
+extension Color {
+    init(hex: String) {
+        let v = Int(hex.dropFirst(), radix: 16) ?? 0x22C5A8
+        self.init(red: Double(v >> 16 & 255) / 255, green: Double(v >> 8 & 255) / 255, blue: Double(v & 255) / 255)
+    }
+    var hex: String {
+        let c = resolve(in: EnvironmentValues())
+        let v = [c.red, c.green, c.blue].map { Int((min(max($0, 0), 1) * 255).rounded()) }
+        return String(format: "#%02X%02X%02X", v[0], v[1], v[2])
+    }
+}
+
 @main
 struct TonwerkApp: App {
     @UIApplicationDelegateAdaptor private var delegate: AppDelegate
     @Environment(\.scenePhase) private var phase
     @AppStorage("accent") private var accent = 0
+    @AppStorage("accentHex") private var hex = "#22C5A8"
     @AppStorage("appearance") private var appearance = 2
     @State private var store = Store.shared
 
@@ -27,7 +40,7 @@ struct TonwerkApp: App {
             Group {
                 if store.api == nil { LoginView() } else { RootView() }
             }
-            .tint(Theme.accents[min(max(accent, 0), Theme.accents.count - 1)].color)
+            .tint(Theme.accents.indices.contains(accent) ? Theme.accents[accent].color : Color(hex: hex))
             .preferredColorScheme(appearance == 0 ? nil : appearance == 1 ? .light : .dark)
         }
         .onChange(of: phase) { if phase == .background { Player.shared.save() } }
@@ -94,7 +107,7 @@ struct RootView: View {
             Tab("Mediathek", systemImage: "music.note.list") { Page { LibraryView() } }
             Tab("Einstellungen", systemImage: "gearshape.fill") { Page { SettingsView() } }
         }
-        .sheet(isPresented: $player.isExpanded) { NowPlayingView() }
+        .fullScreenCover(isPresented: $player.isExpanded) { NowPlayingView() }
         .sheet(item: Binding { player.isExpanded ? nil : store.addToPlaylist } set: { store.addToPlaylist = $0 }) { AddToPlaylistView(songs: $0.songs) }
         .modifier(ErrorAlert(active: !player.isExpanded))
     }

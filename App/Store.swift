@@ -11,8 +11,14 @@ final class Store {
     private(set) var hasNetwork = true
     private(set) var isCellular = false
     var offlineMode = UserDefaults.standard.bool(forKey: "offlineMode") {
-        didSet { UserDefaults.standard.set(offlineMode, forKey: "offlineMode") }
+        didSet { UserDefaults.standard.set(offlineMode, forKey: "offlineMode"); if !offlineMode { History.shared.flush(); Downloads.shared.fill() } }
     }
+    /// Gewählte Bibliothek auf dem Server, 0 = alle.
+    var library = UserDefaults.standard.integer(forKey: "library") {
+        didSet { UserDefaults.standard.set(library, forKey: "library"); songsCache = nil }
+    }
+    /// Ändert sich, wenn sichtbare Listen neu geladen werden müssen.
+    var context: String { "\(isOffline)-\(library)" }
     var isOffline: Bool { offlineMode || !hasNetwork }
     var error: String?
     var addToPlaylist: SongBatch?
@@ -26,14 +32,24 @@ final class Store {
     @ObservationIgnored private let monitor = NWPathMonitor()
 
     private init() {
-        UserDefaults.standard.register(defaults: ["cellQuality": 192, "wifiOnly": true])
+        UserDefaults.standard.register(defaults: [
+            "cellQuality": 192, "wifiOnly": true, "scrobble": true, "resumeAfterCall": true,
+        ])
+        // Bis 1.1 war ReplayGain nur ein Schalter.
+        if UserDefaults.standard.bool(forKey: "replayGain") {
+            UserDefaults.standard.set(1, forKey: "gainMode")
+            UserDefaults.standard.removeObject(forKey: "replayGain")
+        }
         api = Keychain.load().flatMap { try? JSONDecoder().decode(API.self, from: $0) }
         monitor.pathUpdateHandler = { path in
             let online = path.status == .satisfied, cellular = path.isExpensive
             Task { @MainActor in
                 Store.shared.hasNetwork = online
                 Store.shared.isCellular = cellular
-                if online { Downloads.shared.fill() }
+                if online {
+                    Downloads.shared.fill()
+                    History.shared.flush()
+                }
             }
         }
         monitor.start(queue: .main)
@@ -53,11 +69,11 @@ final class Store {
         Player.shared.clear()
         Downloads.shared.removeAll()
         _ = Keychain.save(nil)
-        for folder in [Folder.responses, Folder.covers] {
-            for file in (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
-                try? FileManager.default.removeItem(at: file)
-            }
-        }
+        History.shared.clear()
+        History.shared.clearReports()
+        Folder.empty(Folder.responses)
+        Folder.empty(Folder.covers)
+        library = 0
         (stars, ratings, songsCache, smartPlaylists) = ([:], [:], nil, [])
         api = nil
     }
@@ -65,7 +81,9 @@ final class Store {
     @discardableResult
     func call(_ endpoint: String, _ params: [(String, String)] = [], post: Bool = false) async throws -> Payload {
         guard let api else { throw APIError.offline }
-        return try await api.call(endpoint, params, post: post, offline: isOffline)
+        let filtered = ["getAlbumList2", "getArtists", "search3", "getRandomSongs", "getStarred2", "getSongsByGenre"].contains(endpoint)
+        let folder = library != 0 && filtered ? [("musicFolderId", "\(library)")] : []
+        return try await api.call(endpoint, params + folder, post: post, offline: isOffline)
     }
 
     /// Führt eine Aktion aus und zeigt Fehler an.
@@ -130,11 +148,12 @@ final class Store {
     }
 
     /// `param` ist id, albumId oder artistId.
-    func setStar(_ on: Bool, _ id: String, param: String = "id") {
+    func setStar(_ on: Bool, _ id: String, param: String = "id", song: Song? = nil) {
         let old = stars[id]
         stars[id] = on
         perform {
             do { try await self.call(on ? "star" : "unstar", [(param, id)]) } catch { self.stars[id] = old; throw error }
+            if on, let song, UserDefaults.standard.bool(forKey: "autoFavorites") { Downloads.shared.add([song]) }
         }
     }
 
