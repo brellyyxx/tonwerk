@@ -19,6 +19,8 @@ final class Player {
     var sleepDate: Date?
     var sleepAtEnd = false
     var isExpanded = false
+    /// Höhe des Mini-Players, damit Listen darunter weiterscrollen können.
+    var barHeight = 0.0
     var autoMix = UserDefaults.standard.bool(forKey: "autoMix") {
         didSet { UserDefaults.standard.set(autoMix, forKey: "autoMix"); extendIfNeeded() }
     }
@@ -399,6 +401,11 @@ final class Player {
     }
 
     private func activate() {
+        Preview.shared.stop()
+        Self.openSession()
+    }
+
+    static func openSession() {
         do {
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, policy: .longFormAudio)
             try AVAudioSession.sharedInstance().setActive(true)

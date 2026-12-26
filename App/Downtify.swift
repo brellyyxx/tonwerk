@@ -1,12 +1,13 @@
 import SwiftUI
 
 enum DowntifyError: LocalizedError {
-    case notDowntify, tooNew, pairingOnly, http(Int, String?)
+    case notDowntify, tooNew, pairingOnly, noPreview, http(Int, String?)
     var errorDescription: String? {
         switch self {
         case .notDowntify: "Unter dieser Adresse antwortet kein Downtify-Server. Sehr alte Versionen werden nicht unterstützt."
         case .tooNew: "Diese Downtify-Version ist neuer, als Tonwerk sie kennt."
         case .pairingOnly: "Auf diesem Server ist die Anmeldung mit Passwort ausgeschaltet."
+        case .noPreview: "Dieser Titel lässt sich nicht vorhören."
         case .http(401, _): "Downtify lehnt die Anmeldung ab. Prüfe Benutzername und Passwort in den Einstellungen."
         case .http(429, _): "Zu viele Versuche. Warte kurz und probiere es noch einmal."
         case .http(507, _): "Dein Speicherplatz auf dem Downtify-Server ist aufgebraucht."
@@ -31,6 +32,11 @@ struct DowntifySong: Identifiable {
         cover = (raw["cover_url"] as? String).flatMap(URL.init)
         duration = (raw["duration"] as? NSNumber)?.intValue ?? 0
     }
+
+    /// YouTube-Kennung, falls der Titel eine mitbringt.
+    var video: String? {
+        [raw["youtube_id"], raw["song_id"]].compactMap { $0 as? String }.first { $0.wholeMatch(of: /[A-Za-z0-9_-]{11}/) != nil }
+    }
 }
 
 struct DowntifyJob: Identifiable {
@@ -39,6 +45,15 @@ struct DowntifyJob: Identifiable {
     var progress: Double
     var id: String { song.id }
     var isActive: Bool { status == "queued" || status == "downloading" }
+    var state: String {
+        switch status {
+        case "queued": "Wartet"
+        case "downloading": "Lädt … \(Int(progress * 100)) %"
+        case "done": "Fertig"
+        case "error": message.isEmpty ? "Fehlgeschlagen" : message
+        default: status
+        }
+    }
 
     init?(_ value: Any) {
         guard let raw = value as? [String: Any], let song = raw["song"].flatMap(DowntifySong.init) else { return nil }
@@ -62,6 +77,11 @@ struct DowntifyFind {
     struct Account: Codable { var url: URL; var user, token: String }
     private(set) var account: Account?
     private(set) var jobs: [DowntifyJob] = []
+    /// Verbundene Apps dürfen bei Downtify nichts aus der Warteschlange löschen, daher wird nur hier ausgeblendet.
+    private var hidden = Set(UserDefaults.standard.stringArray(forKey: "downtifyHidden") ?? []) {
+        didSet { UserDefaults.standard.set(Array(hidden), forKey: "downtifyHidden") }
+    }
+    var visibleJobs: [DowntifyJob] { jobs.filter { $0.isActive || !hidden.contains($0.id) } }
     /// Titel, die der Server beim Einreihen schon hatte.
     private(set) var owned: Set<String> = []
     @ObservationIgnored private var follower: Task<Void, Never>?
@@ -88,6 +108,8 @@ struct DowntifyFind {
 
     func disconnect() {
         follower?.cancel()
+        Preview.shared.stop()
+        hidden = []
         (follower, account, jobs, owned) = (nil, nil, [], [])
         _ = Keychain.save(nil, Self.service)
     }
@@ -120,19 +142,12 @@ struct DowntifyFind {
         for row in answer?["already_in_library"] as? [[String: Any]] ?? [] {
             if let i = row["input_index"] as? Int, songs.indices.contains(i) { owned.insert(songs[i].id) }
         }
+        hidden.subtract(songs.map(\.id))
         try await refresh()
         follow()
     }
 
-    func remove(_ job: DowntifyJob) async throws {
-        _ = try await send("DELETE", "api/queue/item", [("song_id", job.id)])
-        try await refresh()
-    }
-
-    func clearFinished() async throws {
-        _ = try await send("DELETE", "api/queue/completed")
-        try await refresh()
-    }
+    func hide(_ ids: [String]) { hidden = hidden.intersection(jobs.map(\.id)).union(ids) }
 
     func refresh() async throws { jobs = (try await send("GET", "api/queue") as? [Any] ?? []).compactMap(DowntifyJob.init) }
 
@@ -157,8 +172,53 @@ struct DowntifyFind {
         }
     }
 
+    /// YouTube-Kennung des Titels, sonst der erste Suchtreffer mit passender Länge (so macht es auch Downtifys Webplayer).
+    private func video(_ song: DowntifySong) async throws -> String {
+        if let id = song.video { return id }
+        let hits = try await find("\(song.artist.components(separatedBy: ", ")[0]) \(song.title)").songs
+        guard let id = hits.first(where: { $0.video != nil && (song.duration == 0 || $0.duration == 0 || abs($0.duration - song.duration) <= 10) })?.video
+        else { throw DowntifyError.noPreview }
+        return id
+    }
+
+    /// Holt den ganzen Titel zum Vorhören als temporäre Datei. Der Server legt ihn dafür nur in seinen Zwischenspeicher.
+    func stream(_ song: DowntifySong) async throws -> URL {
+        let query = [("video_id", try await video(song)), ("duration", "\(song.duration)")]
+        let (file, response) = try await URLSession.shared.download(for: try request("GET", "api/stream/file", query, timeout: 120))
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard code == 200 else {
+            defer { try? FileManager.default.removeItem(at: file) }
+            throw DowntifyError.http(code, (try? JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])?["detail"] as? String)
+        }
+        // AVPlayer erkennt das Format an der Endung.
+        let ending = response.mimeType == "audio/mp4" ? "m4a" : response.suggestedFilename.map { ($0 as NSString).pathExtension } ?? ""
+        let target = URL.temporaryDirectory.appending(path: "preview-\(UUID().uuidString).\(ending.isEmpty ? "m4a" : ending)")
+        try FileManager.default.moveItem(at: file, to: target)
+        return target
+    }
+
+    /// 30-Sekunden-Ausschnitt, falls es einen gibt.
+    func clip(_ song: DowntifySong) async -> URL? {
+        var link = song.raw["preview_url"] as? String ?? ""
+        if link.isEmpty {
+            let query = [("artist", song.artist.components(separatedBy: ", ")[0]), ("title", song.title), ("duration", "\(song.duration)")]
+            link = (try? await send("GET", "api/preview", query) as? [String: Any])?["preview_url"] as? String ?? ""
+        }
+        return link.isEmpty ? nil : URL(string: link)
+    }
+
     private func send(_ method: String, _ path: String, _ query: [(String, String)] = [], body: [String: Any]? = nil,
                       timeout: TimeInterval = 20, to other: Account? = nil) async throws -> Any {
+        let (data, response) = try await URLSession.shared.data(for: try request(method, path, query, body: body, timeout: timeout, to: other))
+        let json = try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else { throw DowntifyError.http(code, (json as? [String: Any])?["detail"] as? String) }
+        guard let json else { throw DowntifyError.notDowntify }
+        return json
+    }
+
+    private func request(_ method: String, _ path: String, _ query: [(String, String)] = [], body: [String: Any]? = nil,
+                         timeout: TimeInterval = 20, to other: Account? = nil) throws -> URLRequest {
         guard let target = other ?? account else { throw APIError.offline }
         var parts = URLComponents(url: target.url.appending(path: path), resolvingAgainstBaseURL: false)!
         if !query.isEmpty {
@@ -172,16 +232,11 @@ struct DowntifyFind {
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
-        let (data, response) = try await URLSession.shared.data(for: request)
-        let json = try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)
-        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(code) else { throw DowntifyError.http(code, (json as? [String: Any])?["detail"] as? String) }
-        guard let json else { throw DowntifyError.notDowntify }
-        return json
+        return request
     }
 }
 
-private struct RemoteCover: View {
+struct RemoteCover: View {
     var url: URL?
     var body: some View {
         AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Color(.secondarySystemFill) }
@@ -194,34 +249,53 @@ private struct DowntifyRow: View {
     var job: DowntifyJob?
     /// In der Warteschlange steht der Zustand als Text dabei.
     var queued = false
-    @State private var downtify = Downtify.shared
+    @State private var preview = Preview.shared
 
     var body: some View {
+        let mine = preview.song?.id == song.id
         HStack(spacing: 12) {
-            RemoteCover(url: song.cover)
+            Button { preview.toggle(song) } label: { info(mine) }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Vorhören: \(song.title), \(queued ? state : song.artist)")
+                .accessibilityAddTraits(mine ? [.isButton, .isSelected] : .isButton)
+            DowntifyAction(song: song, job: job)
+        }
+    }
+
+    private func info(_ mine: Bool) -> some View {
+        HStack(spacing: 12) {
+            RemoteCover(url: song.cover).overlay {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 6).fill(.black.opacity(0.35))
+                    if mine, preview.isLoading { ProgressView().tint(.white) } else {
+                        Image(systemName: mine && preview.isPlaying ? "pause.fill" : "play.fill").font(.footnote).foregroundStyle(.white)
+                    }
+                }
+            }
             VStack(alignment: .leading, spacing: 2) {
-                Text(song.title).lineLimit(1)
+                Text(song.title).lineLimit(1).foregroundStyle(mine ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
                 Text(queued ? state : song.artist).font(.caption).lineLimit(queued ? 3 : 1).foregroundStyle(job?.status == "error" ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
             }
             Spacer(minLength: 4)
             if !queued, song.duration > 0 { Text(time(Double(song.duration))).font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
-            action.frame(width: 44, height: 44)
         }
+        .contentShape(.rect)
     }
 
-    private var state: String {
-        switch job?.status {
-        case "queued": "Wartet"
-        case "downloading": "Lädt … \(Int((job?.progress ?? 0) * 100)) %"
-        case "done": "Fertig"
-        case "error": job?.message.isEmpty == false ? job!.message : "Fehlgeschlagen"
-        default: job?.status ?? ""
-        }
-    }
+    private var state: String { job?.state ?? "" }
+}
+
+/// Ladeknopf mit Zustand.
+struct DowntifyAction: View {
+    var song: DowntifySong
+    var job: DowntifyJob?
+    @State private var downtify = Downtify.shared
+
+    var body: some View { action.frame(width: 44, height: 44) }
 
     @ViewBuilder private var action: some View {
         if job?.isActive == true {
-            ProgressView(value: job?.progress).progressViewStyle(.circular).accessibilityLabel(state)
+            ProgressView(value: job?.progress).progressViewStyle(.circular).accessibilityLabel(job?.state ?? "")
         } else if job?.status == "done" || downtify.owned.contains(song.id) {
             Image(systemName: "checkmark.circle.fill").font(.title3).foregroundStyle(.tint).accessibilityLabel("Auf dem Server")
         } else {
@@ -287,21 +361,21 @@ struct DowntifySearch: View {
 
     private var queue: some View {
         List {
-            if !downtify.jobs.isEmpty {
+            if !downtify.visibleJobs.isEmpty {
                 Section {
-                    ForEach(downtify.jobs) { job in
+                    ForEach(downtify.visibleJobs) { job in
                         DowntifyRow(song: job.song, job: job, queued: true)
-                            .swipeActions { Button("Entfernen", role: .destructive) { Store.shared.perform { try await downtify.remove(job) } } }
+                            .swipeActions { if !job.isActive { Button("Ausblenden") { downtify.hide([job.id]) } } }
                     }
                 } header: { Text("Warteschlange") }
-                if downtify.jobs.contains(where: { $0.status == "done" }) {
-                    Button("Fertige ausblenden") { Store.shared.perform { try await downtify.clearFinished() } }
+                if downtify.visibleJobs.contains(where: { $0.status == "done" }) {
+                    Button("Fertige ausblenden") { downtify.hide(downtify.jobs.filter { $0.status == "done" }.map(\.id)) }
                 }
             }
         }
         .overlay {
-            if downtify.jobs.isEmpty {
-                ContentUnavailableView("Musik laden", systemImage: "square.and.arrow.down", description: Text("Suche einen Titel oder füge einen Link von Spotify, YouTube Music, Deezer oder SoundCloud ein. Downtify lädt ihn auf deinen Server."))
+            if downtify.visibleJobs.isEmpty {
+                ContentUnavailableView("Musik laden", systemImage: "square.and.arrow.down", description: Text("Suche einen Titel oder füge einen Link von Spotify, YouTube Music, Deezer oder SoundCloud ein. Tippe zum Vorhören auf den Titel oder rechts auf den Pfeil, um ihn auf deinen Server zu laden."))
             }
         }
         .refreshable { try? await downtify.refresh(); downtify.follow() }

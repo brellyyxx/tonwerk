@@ -20,6 +20,11 @@ mkdir -p "$dir/music/downtify" "$dir/dtdata" "$dir/web"; echo ok > "$dir/web/ind
 (cd "$dir/downtify" && uv sync -q --frozen --no-dev && DOWNLOAD_DIR="$dir/music/downtify" DATABASE_DIR="$dir/dtdata" WEB_GUI_LOCATION="$dir/web" \
   nohup .venv/bin/python main.py web --host 127.0.0.1 --port 8000 > "$dir/downtify.txt" 2>&1 &)
 curl -sf --retry 60 --retry-delay 1 --retry-all-errors http://127.0.0.1:8000/api/server/info || { tail -50 "$dir/downtify.txt"; exit 1; }
+# YouTube sperrt CI-Rechner. Damit das Vorhören trotzdem echt läuft, liegt für den ersten Suchtreffer schon ein Ton bereit.
+token=$(curl -sf http://127.0.0.1:8000/api/auth/token -H 'Content-Type: application/json' -d '{"username":"admin","password":"downtify","device_name":"ci","platform":"ios"}' | jq -r .token)
+vid=$(curl -sf -H "Authorization: Bearer $token" "http://127.0.0.1:8000/api/songs/search?query=Kevin%20MacLeod%20Monkeys%20Spinning%20Monkeys" | jq -r '.[0].song_id // empty')
+echo "Vorhören: $vid"; mkdir -p "$dir/dtdata/stream_cache"
+[ -z "$vid" ] || ffmpeg -v error -y -f lavfi -i "sine=frequency=440:duration=125" -c:a aac "$dir/dtdata/stream_cache/$vid.m4a"
 export ND_MUSICFOLDER="$dir/music" ND_DATAFOLDER="$dir/data" ND_ADDRESS=127.0.0.1 ND_LYRICSPRIORITY=".lrc,embedded" ND_DEVAUTOCREATEADMINPASSWORD=ci-test-only
 nohup "$dir/navidrome" > "$dir/log.txt" 2>&1 &
 for _ in $(seq 60); do

@@ -130,6 +130,43 @@ final class FlowTests: XCTestCase {
         XCTAssertFalse(app.alerts.firstMatch.exists)
     }
 
+    /// Letztes Lied über dem Mini-Player, Lieder eines Interpreten, Sortierung.
+    func testZLibrary() {
+        continueAfterFailure = false
+        app.launchArguments = ["-offlineMode", "NO"]
+        app.launch()
+        openAlbum("Flac Album")
+        waitFor(app.buttons["miniPlayer"])
+        app.swipeUp(); app.swipeUp(); sleep(1); shot("30-album-ende")
+        let last = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '3, Flac Titel 3'")).firstMatch
+        waitFor(last)
+        XCTAssertLessThanOrEqual(last.frame.maxY, app.buttons["miniPlayer"].frame.minY, "Letztes Lied liegt unter dem Mini-Player")
+        app.swipeDown(); app.swipeDown()
+
+        app.buttons["Testband"].firstMatch.tap()
+        waitFor(app.buttons["Lieder"])
+        app.buttons["Lieder"].tap()
+        let rows = app.buttons.matching(NSPredicate(format: "label MATCHES '(Flac|Ogg) Titel [0-9], .*0:30'"))
+        waitFor(rows.firstMatch); sleep(1); shot("31-interpret")
+        XCTAssertEqual(rows.count, 3)
+        for _ in 1...3 { app.navigationBars.buttons.firstMatch.tap(); sleep(1) }
+
+        app.staticTexts["Titel"].firstMatch.tap()
+        waitFor(rows.firstMatch); shot("32-titel")
+        func choose(_ option: String) {
+            app.buttons["Sortieren"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            let item = app.buttons[option].firstMatch
+            waitFor(item); sleep(1)
+            if option == "Titel" { shot("33-sortieren") }
+            item.tap(); sleep(1)
+        }
+        choose("Titel")
+        XCTAssertTrue(rows.firstMatch.label.hasPrefix("Flac Titel 1"), rows.firstMatch.label)
+        choose("Z–A")
+        XCTAssertTrue(rows.firstMatch.label.hasPrefix("Ogg Titel 3"), rows.firstMatch.label)
+        shot("34-sortiert")
+    }
+
     /// Echter Downtify-Server. Suche und Download hängen von YouTube ab, deshalb sind nur Anmeldung und Bedienung Pflicht.
     func testZZDowntify() throws {
         continueAfterFailure = false
@@ -153,11 +190,26 @@ final class FlowTests: XCTestCase {
 
         app.tabBars.buttons["Suche"].tap()
         app.buttons["Downtify"].firstMatch.tap(); sleep(1); shot("21-leer")
+        app.searchFields.firstMatch.tap(); app.searchFields.firstMatch.typeText("https://www.deezer.com/album/302127")
+        XCTAssertTrue(app.buttons["Alle 14 Titel laden"].waitForExistence(timeout: 60), "Album-Link wird nicht aufgelöst"); shot("28-link")
+        app.buttons["Text löschen"].firstMatch.tap()
         app.searchFields.firstMatch.tap(); app.searchFields.firstMatch.typeText("Kevin MacLeod Monkeys Spinning Monkeys")
         let load = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Laden: '")).firstMatch
         let found = load.waitForExistence(timeout: 60)
         shot("22-treffer")
         try XCTSkipUnless(found, "YouTube-Suche liefert auf dem CI-Rechner nichts")
+
+        // ci/server.sh legt für den ersten Treffer einen Ton in Downtifys Zwischenspeicher, der zweite geht nur als Ausschnitt.
+        let hits = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Vorhören: '")), status = app.staticTexts["previewStatus"]
+        hits.element(boundBy: 0).tap()
+        let full = expectation(for: NSPredicate(format: "label MATCHES 'Vorhören · 0:0[2-9].*'"), evaluatedWith: status)
+        wait(for: [full], timeout: 40); shot("26-vorhoeren")
+        hits.element(boundBy: 1).tap()
+        let clip = expectation(for: NSPredicate(format: "label MATCHES 'Ausschnitt · 0:0[2-9].*'"), evaluatedWith: status)
+        let clipResult = XCTWaiter.wait(for: [clip], timeout: 150); shot("27-ausschnitt")
+        if clipResult == .completed { app.buttons["Vorhören beenden"].tap() } else if app.alerts.firstMatch.exists { app.alerts.buttons["OK"].tap() }
+        XCTAssertFalse(status.waitForExistence(timeout: 2))
+
         load.tap(); sleep(3); shot("23-laden")
         app.buttons["Text löschen"].firstMatch.tap()
         waitFor(app.staticTexts.matching(NSPredicate(format: "label ==[c] 'Warteschlange'")).firstMatch)

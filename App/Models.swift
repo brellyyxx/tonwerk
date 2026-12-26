@@ -5,7 +5,7 @@ struct ReplayGain: Codable, Hashable { var trackGain, albumGain: Double? }
 struct Song: Codable, Identifiable, Hashable {
     var id: String
     var title: String
-    var album, artist, albumId, artistId, genre, coverArt, suffix, starred, created: String?
+    var album, artist, albumId, artistId, genre, coverArt, suffix, starred, created, played: String?
     var track, discNumber, year, duration, bitRate, samplingRate, bitDepth, userRating: Int?
     var playCount: Int?
     var replayGain: ReplayGain?
@@ -204,5 +204,47 @@ struct SmartPlaylist: Codable, Identifiable, Hashable {
         case .random: hits.shuffle()
         }
         return limit.map { Array(hits.prefix(max($0, 0))) } ?? hits
+    }
+}
+
+enum SongSort: String, CaseIterable {
+    case added = "Hinzugefügt", title = "Titel", artist = "Interpret", album = "Album", year = "Jahr"
+    case duration = "Dauer", plays = "Wiedergaben", played = "Zuletzt gehört", rating = "Bewertung"
+
+    /// Beschriftung für auf- und absteigend.
+    var orders: (up: String, down: String) {
+        switch self {
+        case .added, .year, .played: ("Älteste zuerst", "Neueste zuerst")
+        case .title, .artist, .album: ("A–Z", "Z–A")
+        case .duration: ("Kürzeste zuerst", "Längste zuerst")
+        case .plays: ("Wenigste zuerst", "Meiste zuerst")
+        case .rating: ("Schlechteste zuerst", "Beste zuerst")
+        }
+    }
+    var startsDown: Bool { ![.title, .artist, .album, .duration].contains(self) }
+
+    func apply(to songs: [Song], down: Bool) -> [Song] {
+        // Innerhalb gleicher Werte bleibt die Albumreihenfolge erhalten, auch bei Z–A.
+        let base = songs.sorted { a, b in
+            let order = (a.album ?? "").localizedStandardCompare(b.album ?? "")
+            return order == .orderedSame ? (a.discNumber ?? 1, a.track ?? 0) < (b.discNumber ?? 1, b.track ?? 0) : order == .orderedAscending
+        }
+        func by<V>(_ value: (Song) -> V?, _ less: (V, V) -> Bool) -> [Song] {
+            // Titel ohne Angabe stehen immer am Ende.
+            let known = base.compactMap { s in value(s).map { (s, $0) } }.sorted { down ? less($1.1, $0.1) : less($0.1, $1.1) }.map(\.0)
+            return known + base.filter { value($0) == nil }
+        }
+        let text: (String, String) -> Bool = { $0.localizedStandardCompare($1) == .orderedAscending }
+        return switch self {
+        case .added: by(\.created, <)
+        case .title: by(\.title, text)
+        case .artist: by(\.artist, text)
+        case .album: by(\.album, text)
+        case .year: by(\.year, <)
+        case .duration: by(\.duration, <)
+        case .plays: by({ $0.playCount ?? 0 }, <)
+        case .played: by(\.played, <)
+        case .rating: by({ $0.userRating ?? 0 }, <)
+        }
     }
 }

@@ -68,6 +68,7 @@ struct AlbumView: View {
 struct ArtistView: View {
     var id: String
     @State private var store = Store.shared
+    @State private var showSongs = false
     var body: some View {
         Loader { try await store.call("getArtist", [("id", id)]).artist } content: { artist in
             if let artist {
@@ -86,7 +87,15 @@ struct ArtistView: View {
                             .accessibilityLabel("Alles herunterladen")
                         }
                         .buttonBorderShape(.capsule)
-                        AlbumGrid(albums: (artist.album ?? []).sorted { ($0.year ?? 0) > ($1.year ?? 0) })
+                        Picker("Ansicht", selection: $showSongs) { Text("Alben").tag(false); Text("Lieder").tag(true) }
+                            .pickerStyle(.segmented).padding(.horizontal)
+                        if showSongs {
+                            Loader { try await store.artistSongs(id) } content: { songs in
+                                SortedSongs(songs: songs) { sorted in
+                                    LazyVStack(spacing: 10) { SongRows(songs: sorted) }.padding(.horizontal)
+                                }
+                            }
+                        } else { AlbumGrid(albums: (artist.album ?? []).sorted { ($0.year ?? 0) > ($1.year ?? 0) }) }
                     }
                     .padding(.vertical)
                 }
@@ -160,19 +169,55 @@ struct ArtistsView: View {
     }
 }
 
+/// Sortiert Titel, merkt sich die Wahl und bietet das Menü dafür an.
+struct SortedSongs<Content: View>: View {
+    private struct Key: Equatable { var songs: [Song]; var sort: SongSort; var down: Bool }
+    var songs: [Song]
+    @ViewBuilder var content: ([Song]) -> Content
+    @AppStorage("songSort") private var sort = SongSort.added
+    @AppStorage("songSortDown") private var down = true
+    @State private var sorted: [Song]?
+
+    var body: some View {
+        Group {
+            if let sorted { content(sorted) } else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
+        }
+        .task(id: Key(songs: songs, sort: sort, down: down)) {
+            let (list, sort, down) = (songs.map(Store.shared.current), sort, down)
+            // Große Mediatheken nicht auf dem Hauptthread sortieren.
+            let result = await Task.detached { sort.apply(to: list, down: down) }.value
+            if !Task.isCancelled { sorted = result }
+        }
+        .toolbar {
+            Menu("Sortieren", systemImage: "arrow.up.arrow.down") {
+                Picker("Sortieren nach", selection: Binding { sort } set: { (sort, down) = ($0, $0.startsDown) }) {
+                    ForEach(SongSort.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                Picker("Reihenfolge", selection: $down) {
+                    Text(sort.orders.up).tag(false)
+                    Text(sort.orders.down).tag(true)
+                }
+            }
+            .pickerStyle(.inline)
+        }
+    }
+}
+
 struct SongsView: View {
     @State private var filter = ""
     var body: some View {
-        Loader { try await Store.shared.allSongs(refresh: true) } content: { all in
-            let songs = filter.isEmpty ? all : all.filter { "\($0.title) \($0.artist ?? "") \($0.album ?? "")".localizedStandardContains(filter) }
-            List {
-                PlayButtons(songs: songs).listRowSeparator(.hidden)
-                SongRows(songs: songs)
-            }
-            .listStyle(.plain)
+        Loader { try await Store.shared.allSongs(refresh: true) } content: { songs in SortedSongs(songs: songs) { list($0) } }
             .searchable(text: $filter, prompt: "Titel filtern")
+            .navigationTitle("Titel")
+    }
+
+    private func list(_ all: [Song]) -> some View {
+        let songs = filter.isEmpty ? all : all.filter { "\($0.title) \($0.artist ?? "") \($0.album ?? "")".localizedStandardContains(filter) }
+        return List {
+            PlayButtons(songs: songs).listRowSeparator(.hidden)
+            SongRows(songs: songs)
         }
-        .navigationTitle("Titel")
+        .listStyle(.plain)
     }
 }
 

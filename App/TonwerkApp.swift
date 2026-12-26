@@ -130,8 +130,8 @@ struct Page<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         NavigationStack {
-            content.navigationDestination(for: Route.self) { route in
-                switch route {
+            content.modifier(BarSpace()).navigationDestination(for: Route.self) { route in
+                Group { switch route {
                 case .album(let id): AlbumView(id: id)
                 case .artist(let id): ArtistView(id: id)
                 case .playlist(let p): PlaylistView(playlist: p)
@@ -151,44 +151,63 @@ struct Page<Content: View>: View {
                 case .equalizer: EqualizerView()
                 case .homeEditor: HomeEditor().navigationTitle("Startseite").navigationBarTitleDisplayMode(.inline)
                 case .stats: StatsView()
-                }
+                } }
+                .modifier(BarSpace())
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { MiniPlayer() }
+        .overlay(alignment: .bottom) {
+            MiniPlayer().onGeometryChange(for: CGFloat.self) { $0.size.height } action: { Player.shared.barHeight = $0 }
+        }
     }
+}
+
+/// Ein safeAreaInset am NavigationStack erreicht nur die erste Seite, deshalb hält jede Seite selbst Platz frei.
+private struct BarSpace: ViewModifier {
+    @State private var player = Player.shared
+    func body(content: Content) -> some View { content.safeAreaPadding(.bottom, player.barHeight) }
 }
 
 struct MiniPlayer: View {
     @State private var player = Player.shared
+    @State private var preview = Preview.shared
     var body: some View {
-        if let song = player.song {
-            HStack(spacing: 12) {
-                Button { player.isExpanded = true } label: {
-                    HStack(spacing: 12) {
-                        Cover(id: song.coverArt, symbol: song.isRadio ? "antenna.radiowaves.left.and.right" : "music.note", radius: 6).frame(width: 42)
-                        VStack(alignment: .leading) {
-                            Text(song.title).font(.subheadline.weight(.semibold))
-                            Text(song.artist ?? "").font(.caption).foregroundStyle(.secondary)
-                        }
-                        .lineLimit(1)
-                        Spacer(minLength: 0)
-                    }
-                    .contentShape(.rect)
-                }
-                .accessibilityIdentifier("miniPlayer")
-                .accessibilityHint("Öffnet den Player")
-                Button { player.toggle() } label: {
-                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.title3).frame(width: 44, height: 44)
-                }
-                .accessibilityLabel(player.isPlaying ? "Pause" : "Abspielen")
-                Button { player.skip() } label: { Image(systemName: "forward.fill").frame(width: 40, height: 44) }
-                    .accessibilityLabel("Nächster Titel")
-            }
-            .buttonStyle(.plain)
+        // Der Stapel bleibt auch leer bestehen und meldet dann die Höhe 0.
+        VStack(spacing: 0) {
+            if let song = preview.song { bar { PreviewBar(song: song) } } else if let song = player.song { bar { main(song) } }
+        }
+    }
+
+    private func bar(@ViewBuilder _ content: () -> some View) -> some View {
+        content()
             .padding(8)
             .background(.regularMaterial, in: .rect(cornerRadius: 14))
             .padding(.horizontal, 10)
             .padding(.bottom, 6)
+    }
+
+    private func main(_ song: Song) -> some View {
+        HStack(spacing: 12) {
+            Button { player.isExpanded = true } label: {
+                HStack(spacing: 12) {
+                    Cover(id: song.coverArt, symbol: song.isRadio ? "antenna.radiowaves.left.and.right" : "music.note", radius: 6).frame(width: 42)
+                    VStack(alignment: .leading) {
+                        Text(song.title).font(.subheadline.weight(.semibold))
+                        Text(song.artist ?? "").font(.caption).foregroundStyle(.secondary)
+                    }
+                    .lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .contentShape(.rect)
+            }
+            .accessibilityIdentifier("miniPlayer")
+            .accessibilityHint("Öffnet den Player")
+            Button { player.toggle() } label: {
+                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.title3).frame(width: 44, height: 44)
+            }
+            .accessibilityLabel(player.isPlaying ? "Pause" : "Abspielen")
+            Button { player.skip() } label: { Image(systemName: "forward.fill").frame(width: 40, height: 44) }
+                .accessibilityLabel("Nächster Titel")
         }
+        .buttonStyle(.plain)
     }
 }

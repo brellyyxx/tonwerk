@@ -125,9 +125,20 @@ final class Store {
     func albumSongs(_ id: String) async throws -> [Song] { try await call("getAlbum", [("id", id)]).album?.song ?? [] }
 
     func artistSongs(_ id: String) async throws -> [Song] {
-        var songs: [Song] = []
-        for album in try await call("getArtist", [("id", id)]).artist?.album ?? [] { songs += try await albumSongs(album.id) }
-        return songs
+        guard let artist = try await call("getArtist", [("id", id)]).artist else { return [] }
+        let albums = artist.album ?? []
+        let parts = try await withThrowingTaskGroup(of: (Int, [Song]).self) { group in
+            for (i, album) in albums.enumerated() { group.addTask { (i, try await self.albumSongs(album.id)) } }
+            var parts = Array(repeating: [Song](), count: albums.count)
+            for try await (i, songs) in group { parts[i] = songs }
+            return parts
+        }
+        // Von Samplern anderer Interpreten nur die eigenen Titel.
+        return zip(albums, parts).flatMap { album, songs in
+            guard let owner = album.artistId, owner != id else { return songs }
+            let own = songs.filter { $0.artistId == id || ($0.artist ?? "").localizedStandardContains(artist.name) }
+            return own.isEmpty ? songs : own
+        }
     }
 
     func randomSongs(_ count: Int = 100) async throws -> [Song] {

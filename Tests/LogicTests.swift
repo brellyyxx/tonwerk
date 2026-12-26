@@ -62,11 +62,25 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(History.top(["b", "a", "b", "c", "a", "b"], 2).map(\.key), ["b", "a"])
     }
 
+    func testSongSort() {
+        func song(_ id: String, _ album: String, _ track: Int, created: String? = nil, plays: Int? = nil) -> Song {
+            Song(id: id, title: "T" + id, album: album, created: created, track: track, playCount: plays)
+        }
+        let songs = [song("1", "B", 2, created: "2024-01-01"), song("2", "B", 1, created: "2025-01-01", plays: 3), song("3", "A", 1)]
+        XCTAssertEqual(SongSort.added.apply(to: songs, down: true).map(\.id), ["2", "1", "3"])
+        XCTAssertEqual(SongSort.added.apply(to: songs, down: false).map(\.id), ["1", "2", "3"])
+        XCTAssertEqual(SongSort.album.apply(to: songs, down: true).map(\.id), ["2", "1", "3"])
+        XCTAssertEqual(SongSort.title.apply(to: songs, down: true).map(\.id), ["3", "2", "1"])
+        XCTAssertEqual(SongSort.plays.apply(to: songs, down: true).map(\.id), ["2", "3", "1"])
+    }
+
     func testDowntify() throws {
         let raw: [String: Any] = ["song_id": "x1", "name": "Titel", "artists": ["A", "B"], "duration": 61, "extra": true]
         let song = try XCTUnwrap(DowntifySong(raw))
         XCTAssertEqual([song.id, song.title, song.artist], ["x1", "Titel", "A, B"])
         XCTAssertEqual(song.raw["extra"] as? Bool, true)
+        XCTAssertNil(song.video)
+        XCTAssertEqual(DowntifySong(["song_id": "abc_DEF-123", "name": "x"])?.video, "abc_DEF-123")
         XCTAssertNil(DowntifySong(["name": "ohne Kennung", "song_id": "", "url": ""]))
         let job = try XCTUnwrap(DowntifyJob(["song": raw, "status": "downloading", "progress": 42.5]))
         XCTAssertTrue(job.isActive)
