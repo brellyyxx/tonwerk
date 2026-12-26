@@ -25,12 +25,12 @@ jobs:
         with: { name: ipa, path: Tonwerk-unsigned.ipa, if-no-files-found: error }
       # IPA als Release, direkt ladbar ohne Zip.
       - name: Release
-        if: github.ref_name == 'main' && github.event_name == 'push'
+        if: github.event_name == 'push'
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           v=$(plutil -extract CFBundleShortVersionString raw build/Payload/Tonwerk.app/Info.plist)
           cp Tonwerk-unsigned.ipa "Tonwerk-$v.ipa"
-          gh release create "v$v-${{ github.run_number }}" "Tonwerk-$v.ipa" --target "$GITHUB_SHA" --latest \
+          gh release create "v$v-${{ github.run_number }}" "Tonwerk-$v.ipa" --target "$GITHUB_SHA" ${{ github.ref_name == 'main' && '--latest' || '--prerelease' }} \
             --title "Tonwerk $v (Build ${{ github.run_number }})" --notes "Unsignierte IPA für iOS 18 und neuer. Ohne automatische Tests gebaut."
   # Tests und Screenshots nur auf Wunsch: gh workflow run IPA --ref <Branch>
   test:

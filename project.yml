@@ -4,8 +4,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "2.1.0"
-    CURRENT_PROJECT_VERSION: "7"
+    MARKETING_VERSION: "2.2.0"
+    CURRENT_PROJECT_VERSION: "8"
 targets:
   Tonwerk:
     type: application
@@ -19,6 +19,8 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: de
         UILaunchScreen: {}
+        # Ohne diesen Schlüssel begrenzt iOS eigene Animationen auf iPhones mit 120 Hz auf 60.
+        CADisableMinimumFrameDurationOnPhone: true
         UIBackgroundModes: [audio]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
@@ -29,6 +31,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.tonwerk.player
         TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_OBJC_BRIDGING_HEADER: App/Refraction.h
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
   TonwerkTests:
     type: bundle.unit-test

@@ -124,12 +124,13 @@ struct RootView: View {
     @State private var player = Player.shared
     @State private var tab = AppTab.home
     @State private var pops: [AppTab: Int] = [:]
+    @Namespace private var space
 
     var body: some View {
         TabView(selection: $tab) {
             ForEach(AppTab.allCases, id: \.self) { item in
                 Tab(item.rawValue, systemImage: item.symbol, value: item) {
-                    Page(pops: pops[item, default: 0]) {
+                    Page(pops: pops[item, default: 0], active: tab == item) {
                         switch item {
                         case .home: HomeView()
                         case .library: LibraryView()
@@ -142,35 +143,62 @@ struct RootView: View {
         }
         .overlay(alignment: .bottom) {
             Color.clear.frame(height: player.barHeight + 30)
-                .background(LinearGradient(colors: [.clear, Color(.systemBackground).opacity(0.85)], startPoint: .top, endPoint: .bottom), ignoresSafeAreaEdges: .bottom)
+                .background(LinearGradient(colors: [.clear, Color(.systemBackground).opacity(0.6)], startPoint: .top, endPoint: .bottom), ignoresSafeAreaEdges: .bottom)
                 .allowsHitTesting(false)
         }
         .overlay(alignment: .bottom) {
-            GlassBar(tab: $tab) { pops[tab, default: 0] += 1 }
+            GlassBar(tab: $tab, space: space) { pops[tab, default: 0] += 1 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { player.barHeight = $0 }
         }
-        .fullScreenCover(isPresented: $player.isExpanded) { NowPlayingView() }
+        .fullScreenCover(isPresented: $player.isExpanded) { NowPlayingView().navigationTransition(.zoom(sourceID: "player", in: space)) }
         .sheet(item: Binding { player.isExpanded ? nil : store.addToPlaylist } set: { store.addToPlaylist = $0 }) { AddToPlaylistView(songs: $0.songs) }
         .modifier(ErrorAlert(active: !player.isExpanded))
     }
 }
 
 enum Route: Hashable {
-    case album(String), artist(String), playlist(Playlist), smart(UUID), genre(String)
+    case album(String, from: String = ""), artist(String), playlist(Playlist), smart(UUID), genre(String)
     case albumList(String, String), allAlbums, artists, songs, favorites, genres, playlists, radios, downloads
     case downtify(String), settings(SettingsPage), equalizer, homeEditor, stats
+}
+
+extension EnvironmentValues {
+    /// Namensraum für das Aufziehen von Covern, je Tab einer.
+    @Entry var zoom: Namespace.ID? = nil
+}
+
+/// Markiert ein Cover als Ausgangspunkt. Der Schlüssel enthält den Bereich, weil dasselbe Album mehrfach auf einer Seite stehen kann.
+struct ZoomSource: ViewModifier {
+    var id: String?
+    var radius: CGFloat = 10
+    @Environment(\.zoom) private var zoom
+    func body(content: Content) -> some View {
+        if let zoom, let id { content.matchedTransitionSource(id: id, in: zoom) { $0.clipShape(RoundedRectangle(cornerRadius: radius)) } } else { content }
+    }
+}
+
+struct ZoomTarget: ViewModifier {
+    var id: String?
+    @Environment(\.zoom) private var zoom
+    func body(content: Content) -> some View {
+        if let zoom, let id { content.navigationTransition(.zoom(sourceID: id, in: zoom)) } else { content }
+    }
 }
 
 struct Page<Content: View>: View {
     /// Zählt hoch, wenn der Stapel an den Anfang zurück soll.
     var pops: Int
+    var active: Bool
     @ViewBuilder var content: Content
     @State private var path: [Route] = []
+    @Namespace private var zoom
+    @Environment(\.accessibilityReduceMotion) private var still
     var body: some View {
         NavigationStack(path: $path) {
             content.modifier(BarSpace()).navigationDestination(for: Route.self) { route in
                 Group { switch route {
-                case .album(let id): AlbumView(id: id)
+                // Das Album wächst aus dem Cover heraus, auf das getippt wurde.
+                case .album(let id, let from): AlbumView(id: id).modifier(ZoomTarget(id: from.isEmpty ? nil : from + id))
                 case .artist(let id): ArtistView(id: id)
                 case .playlist(let p): PlaylistView(playlist: p)
                 case .smart(let id): SmartPlaylistView(id: id)
@@ -201,7 +229,15 @@ struct Page<Content: View>: View {
         }
         // Leisten bleiben einfarbig, die Akzentfarbe gehört dem Inhalt. BarSpace setzt sie dort wieder.
         .tint(.primary)
+        .environment(\.zoom, zoom)
         .onChange(of: pops) { path = [] }
+        // Kurzes Aufblenden beim Tabwechsel.
+        .keyframeAnimator(initialValue: 1.0, trigger: active) { view, shown in
+            view.opacity(still ? 1 : 0.4 + 0.6 * shown).scaleEffect(still ? 1 : 0.97 + 0.03 * shown)
+        } keyframes: { _ in
+            MoveKeyframe(0.0)
+            CubicKeyframe(1.0, duration: 0.28)
+        }
     }
 }
 

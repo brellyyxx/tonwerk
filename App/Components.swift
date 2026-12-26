@@ -28,7 +28,10 @@ struct Loader<T, Content: View>: View {
 
     private func run() async {
         error = nil
-        do { value = try await load() } catch {
+        do {
+            let new = try await load()
+            withAnimation(.smooth(duration: 0.3)) { value = new }
+        } catch {
             if !Task.isCancelled { self.error = error.localizedDescription }
         }
     }
@@ -211,9 +214,11 @@ struct Tile: View {
     var cover: String?
     var symbol = "music.note"
     var round = false
+    /// Schlüssel, unter dem das Cover zur Albumseite aufgezogen wird.
+    var zoom: String?
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Cover(id: cover, symbol: symbol, radius: round ? 200 : 10)
+            Cover(id: cover, size: 600, symbol: symbol, radius: round ? 200 : 10).modifier(ZoomSource(id: zoom))
             Text(title).font(.subheadline).padding(.top, 3)
             Text(subtitle ?? " ").font(.subheadline).foregroundStyle(.secondary)
         }
@@ -223,14 +228,24 @@ struct Tile: View {
     }
 }
 
+/// Karten geben beim Antippen nach.
+struct Press: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var still
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.scaleEffect(configuration.isPressed && !still ? 0.95 : 1)
+            .animation(.spring(duration: 0.3, bounce: 0.4), value: configuration.isPressed)
+    }
+}
+
 struct AlbumGrid: View {
     var albums: [Album]
+    var from = "raster"
     @AppStorage("compactGrid") private var compact = false
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: compact ? 100 : 150), spacing: 16)], spacing: 18) {
             ForEach(albums) { album in
-                NavigationLink(value: Route.album(album.id)) { Tile(title: album.name, subtitle: album.artist, cover: album.coverArt) }
-                    .buttonStyle(.plain)
+                NavigationLink(value: Route.album(album.id, from: from)) { Tile(title: album.name, subtitle: album.artist, cover: album.coverArt, zoom: from + album.id) }
+                    .buttonStyle(Press())
                     .id(album.id)
             }
         }

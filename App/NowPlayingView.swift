@@ -128,7 +128,7 @@ private struct Backdrop: View {
         ZStack {
             Color(white: 0.16)
             if let tone, tone.mesh.count == 9 {
-                TimelineView(.animation(minimumInterval: 1 / 15, paused: still || !player.isPlaying)) { context in
+                TimelineView(.animation(minimumInterval: 1 / 30, paused: still || !player.isPlaying)) { context in
                     MeshGradient(width: 3, height: 3, points: Self.points(context.date.timeIntervalSinceReferenceDate),
                                  colors: tone.mesh.map { Color(.sRGBLinear, red: $0[0], green: $0[1], blue: $0[2]) }, colorSpace: .perceptual)
                 }
@@ -181,7 +181,6 @@ struct NowPlayingView: View {
 
     @State private var player = Player.shared
     @State private var store = Store.shared
-    @State private var drag = 0.0
     @State private var mode = Mode.cover
     @State private var showEqualizer = false
     @Namespace private var space
@@ -198,9 +197,8 @@ struct NowPlayingView: View {
             page(song)
                 // Farben gelten nur für den Player, nicht für die Sheets darüber.
                 .environment(\.colorScheme, .dark).tint(.white)
-                .offset(y: drag)
                 .accessibilityAction(.escape) { dismiss() }
-                .presentationBackground(.clear).preferredColorScheme(.dark)
+                .preferredColorScheme(.dark)
                 .onAppear { UIApplication.shared.isIdleTimerDisabled = keepAwake }
                 .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
                 .onChange(of: song.isRadio) { if song.isRadio, mode == .lyrics { mode = .cover } }
@@ -210,14 +208,6 @@ struct NowPlayingView: View {
                 .sheet(item: $store.addToPlaylist) { AddToPlaylistView(songs: $0.songs) }
                 .modifier(ErrorAlert())
         } else { Color.clear.onAppear { dismiss() } }
-    }
-
-    private var pull: some Gesture {
-        DragGesture(minimumDistance: 20, coordinateSpace: .global)
-            .onChanged { g in if abs(g.translation.height) > abs(g.translation.width) { drag = max(g.translation.height, 0) } }
-            .onEnded { g in
-                if drag > 0, g.translation.height > 140 || g.predictedEndTranslation.height > 400 { dismiss() } else { withAnimation(.spring(duration: 0.3)) { drag = 0 } }
-            }
     }
 
     private func page(_ song: Song) -> some View {
@@ -234,9 +224,6 @@ struct NowPlayingView: View {
                     .padding(.top, 2).padding(.bottom, 10)
                 }
             }
-            .contentShape(.rect)
-            // In Songtext und Warteschlange wird gescrollt, dort schließt nur Ziehen am Kopf.
-            .gesture(pull, isEnabled: mode != .cover)
             switch mode {
             case .cover:
                 if filled { Spacer(minLength: 8) } else {
@@ -264,8 +251,9 @@ struct NowPlayingView: View {
             }
         }
         .background { Backdrop(id: song.coverArt).ignoresSafeArea() }
+        // Runterziehen zum Schließen bringt der Zoom-Übergang selbst mit.
         .contentShape(.rect)
-        .gesture(pull, isEnabled: mode == .cover)
+        .sensoryFeedback(.impact(weight: .light), trigger: player.isPlaying)
         .foregroundStyle(.white)
     }
 
@@ -318,7 +306,7 @@ struct NowPlayingView: View {
             Button { player.skip() } label: { Image(systemName: "forward.fill").font(.system(size: 34)).frame(width: 64, height: 60).contentShape(.rect) }
                 .accessibilityLabel("Weiter").accessibilityIdentifier("skip")
         }
-        .buttonStyle(GlassPress())
+        .buttonStyle(GlassPress(scale: 0.8))
     }
 
     private func extras(_ song: Song) -> some View {

@@ -38,13 +38,16 @@ struct LibraryView: View {
                         HStack(spacing: 5) { Text("Zuletzt hinzugefügt").font(.title2.bold()); Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.secondary) }
                     }
                     .buttonStyle(.plain).padding(.horizontal, 20).padding(.top, 28).padding(.bottom, 12)
-                    AlbumGrid(albums: newest)
+                    AlbumGrid(albums: newest, from: "neu")
                 }
             }
             .padding(.bottom)
         }
         .rootPage()
-        .task(id: store.context) { newest = (try? await store.albums("newest", size: 20)) ?? newest }
+        .task(id: store.context) {
+            let new = try? await store.albums("newest", size: 20)
+            withAnimation(.smooth(duration: 0.4)) { newest = new ?? newest }
+        }
     }
 }
 
@@ -290,9 +293,9 @@ struct MixedResults: View {
             if !albums.isEmpty {
                 Section("Alben") {
                     ForEach(albums) { a in
-                        NavigationLink(value: Route.album(a.id)) {
+                        NavigationLink(value: Route.album(a.id, from: "suche")) {
                             HStack {
-                                Cover(id: a.coverArt, radius: 6).frame(width: 44)
+                                Cover(id: a.coverArt, radius: 6).frame(width: 44).modifier(ZoomSource(id: "suche" + a.id, radius: 6))
                                 VStack(alignment: .leading) { Text(a.name); Text(a.artist ?? "").font(.caption).foregroundStyle(.secondary) }.lineLimit(1)
                             }
                         }
@@ -368,7 +371,7 @@ private struct GenreTiles: View {
                         Text("Nach Genre stöbern").font(.title2.bold()).accessibilityAddTraits(.isHeader)
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
                             ForEach(sorted.indices, id: \.self) { i in
-                                NavigationLink(value: Route.genre(sorted[i].value)) { GenreTile(name: sorted[i].value, index: i) }.buttonStyle(.plain)
+                                NavigationLink(value: Route.genre(sorted[i].value)) { GenreTile(name: sorted[i].value, index: i) }.buttonStyle(Press())
                             }
                         }
                     }
@@ -394,14 +397,21 @@ private struct GenreTile: View {
             .frame(height: 112)
             .overlay(alignment: .topTrailing) {
                 if let album {
-                    Cover(id: album.coverArt, radius: 8).frame(width: 84).rotationEffect(.degrees(14)).shadow(color: .black.opacity(0.4), radius: 8, y: 5).offset(x: 14, y: 12)
+                    Cover(id: album.coverArt, radius: 8).frame(width: 84)
+                        // Flächiger Schatten statt weicher: Den müsste iOS beim Scrollen für jede Kachel neu rechnen.
+                        .background { RoundedRectangle(cornerRadius: 8).fill(.black.opacity(0.22)).offset(x: -3, y: 4) }
+                        .rotationEffect(.degrees(14)).offset(x: 14, y: 12).transition(.scale(scale: 0.7).combined(with: .opacity))
                 }
             }
             .overlay(alignment: .bottomLeading) {
-                Text(name).font(.headline).foregroundStyle(.white).lineLimit(2).shadow(color: .black.opacity(0.4), radius: 4, y: 1).padding(12)
+                Text(name).font(.headline).foregroundStyle(.white).lineLimit(2).padding(12)
             }
             .clipShape(.rect(cornerRadius: 12)).contentShape(.rect)
-            .task(id: name) { album = try? await Store.shared.albums("byGenre", size: 1, extra: [("genre", name)]).first }
+            .task(id: name) {
+                guard album == nil else { return }
+                let new = try? await Store.shared.albums("byGenre", size: 1, extra: [("genre", name)]).first
+                withAnimation(.spring(duration: 0.4, bounce: 0.3)) { album = new }
+            }
     }
 }
 

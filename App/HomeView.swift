@@ -39,7 +39,7 @@ struct HomeView: View {
                     NavigationLink(value: Route.settings(.server)) {
                         Text(store.api?.user.prefix(1).uppercased() ?? "").font(.headline).foregroundStyle(.white)
                             .frame(width: 36, height: 36)
-                            .background(LinearGradient(colors: [Color(red: 0.93, green: 0.25, blue: 0.4), Color(red: 0.8, green: 0.08, blue: 0.25)], startPoint: .top, endPoint: .bottom), in: .circle)
+                            .background(LinearGradient(colors: [Color(.systemGray2), Color(.systemGray3)], startPoint: .top, endPoint: .bottom), in: .circle)
                             .frame(width: 44, height: 44).contentShape(.circle)
                     }
                     .buttonStyle(.plain).accessibilityLabel("Konto und Server")
@@ -67,6 +67,7 @@ struct HomeView: View {
 private struct PickCard: View {
     var label: String
     var album: Album
+    var zoom: String
     @State private var tone: Tone?
 
     var body: some View {
@@ -88,10 +89,24 @@ private struct PickCard: View {
                 .background(tone?.color ?? Color(.secondarySystemBackground))
                 .clipShape(.rect(cornerRadius: 14))
                 .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
+                .modifier(ZoomSource(id: zoom, radius: 14))
         }
         .frame(width: 262).contentShape(.rect).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .accessibilityElement(children: .combine)
-        .task(id: album.coverArt) { tone = await Covers.shared.tone(album.coverArt) }
+        .task(id: album.coverArt) {
+            let new = await Covers.shared.tone(album.coverArt)
+            withAnimation(.easeOut(duration: 0.3)) { tone = new }
+        }
+    }
+}
+
+/// Karten treten am Rand der Reihe leicht zurück.
+private struct Recede: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var still
+    func body(content: Content) -> some View {
+        content.scrollTransition(axis: .horizontal) { [still] view, phase in
+            view.scaleEffect(phase.isIdentity || still ? 1 : 0.93).opacity(phase.isIdentity || still ? 1 : 0.65)
+        }
     }
 }
 
@@ -130,8 +145,10 @@ private struct Shelf: View {
                     for (label, type, count) in [("Weiterhören", "recent", 1), ("Neu auf deinem Server", "newest", 1), ("Oft gehört", "frequent", 2), ("Zum Entdecken", "random", 4)] {
                         for album in try await store.albums(type, size: count) where !found.contains(where: { $0.album.id == album.id }) { found.append((label, album)) }
                     }
-                    picks = found
-                case .newest, .recent, .frequent, .random: albums = try await store.albums(kind.rawValue)
+                    withAnimation(.smooth(duration: 0.4)) { picks = found }
+                case .newest, .recent, .frequent, .random:
+                    let new = try await store.albums(kind.rawValue)
+                    withAnimation(.smooth(duration: 0.4)) { albums = new }
                 }
             } catch { failed = !Task.isCancelled }
         }
@@ -146,7 +163,8 @@ private struct Shelf: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         LazyHStack(spacing: 12) {
                             ForEach(picks, id: \.album.id) { pick in
-                                NavigationLink(value: Route.album(pick.album.id)) { PickCard(label: pick.label, album: pick.album) }.buttonStyle(.plain)
+                                NavigationLink(value: Route.album(pick.album.id, from: "auswahl")) { PickCard(label: pick.label, album: pick.album, zoom: "auswahl" + pick.album.id) }.buttonStyle(Press())
+                                    .modifier(Recede())
                             }
                         }
                         .scrollTargetLayout()
@@ -181,7 +199,8 @@ private struct Shelf: View {
         case .newest, .recent, .frequent, .random:
             row(albums.isEmpty, Route.albumList(kind.rawValue, kind.title)) {
                 ForEach(albums) { a in
-                    NavigationLink(value: Route.album(a.id)) { Tile(title: a.name, subtitle: a.artist, cover: a.coverArt).frame(width: 160) }
+                    NavigationLink(value: Route.album(a.id, from: kind.rawValue)) { Tile(title: a.name, subtitle: a.artist, cover: a.coverArt, zoom: kind.rawValue + a.id).frame(width: 160) }
+                        .modifier(Recede())
                 }
             }
         }
@@ -195,7 +214,7 @@ private struct Shelf: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(14).background(.primary.opacity(0.09), in: .rect(cornerRadius: 20))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Press())
     }
 
     @ViewBuilder private func row(_ empty: Bool, _ route: Route, @ViewBuilder _ items: () -> some View) -> some View {
@@ -207,7 +226,7 @@ private struct Shelf: View {
                 }
                 .buttonStyle(.plain).padding(.horizontal, 20)
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: 14, content: items).buttonStyle(.plain).padding(.horizontal, 20)
+                    LazyHStack(alignment: .top, spacing: 14, content: items).buttonStyle(Press()).padding(.horizontal, 20)
                 }
             }
         } else if failed, !store.isOffline {
