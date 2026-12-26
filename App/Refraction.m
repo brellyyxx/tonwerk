@@ -58,7 +58,6 @@ void TWBend(CALayer *layer, CGFloat radius, CGFloat depth, CGFloat shift, CGFloa
     if (size.width < 2 || size.height < 2 || radius < 1 || ![type respondsToSelector:make]) return;
     radius = MIN(radius, MIN(size.width, size.height) / 2);
     depth = MIN(depth, radius * 0.95);
-    shift = MIN(shift, radius);
 
     TWVertex vertices[vertexCount];
     TWFace faces[faceCount];

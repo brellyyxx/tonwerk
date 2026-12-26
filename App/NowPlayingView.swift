@@ -24,11 +24,21 @@ private struct FatSlider: UIViewRepresentable {
     var scrub: (Double) -> Void
     var commit: (Double) -> Void
 
-    final class Bar: UISlider {
+    final class Bar: UISlider, UIGestureRecognizerDelegate {
         var step = 1.0
         var scrub: (Double) -> Void = { _ in }
         var commit: (Double) -> Void = { _ in }
         private var origin: (x: CGFloat, value: Float)?
+
+        /// Erkennt jede Berührung sofort, damit die Wischgeste zum Schließen des Players sie nicht wegnimmt.
+        func claimTouches() {
+            let hold = UILongPressGestureRecognizer()
+            hold.minimumPressDuration = 0
+            hold.cancelsTouchesInView = false
+            hold.delegate = self
+            addGestureRecognizer(hold)
+        }
+        func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { true }
 
         override func trackRect(forBounds bounds: CGRect) -> CGRect {
             let height: CGFloat = origin == nil ? 7 : 13
@@ -58,11 +68,11 @@ private struct FatSlider: UIViewRepresentable {
         }
         override func accessibilityIncrement() { commit(min(Double(value) + step, Double(maximumValue))) }
         override func accessibilityDecrement() { commit(max(Double(value) - step, 0)) }
-        override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { bounds.insetBy(dx: 0, dy: -8).contains(point) }
     }
 
     func makeUIView(context: Context) -> Bar {
         let bar = Bar()
+        bar.claimTouches()
         bar.setThumbImage(UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { _ in }, for: .normal)
         bar.minimumTrackTintColor = .white
         bar.maximumTrackTintColor = .white.withAlphaComponent(0.28)
@@ -103,13 +113,18 @@ private struct FatSlider: UIViewRepresentable {
     }
 }
 
+/// Greifbar auf 56 Punkten Höhe, im Layout nur 28. Liegt vorn, damit Nachbarn nichts abfangen.
+private struct Grip: ViewModifier {
+    func body(content: Content) -> some View { content.frame(height: 56).padding(.vertical, -14).zIndex(1) }
+}
+
 private struct VolumeBar: View {
     @State private var volume = SystemVolume.shared
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: "speaker.fill").accessibilityHidden(true)
             FatSlider(title: "Lautstärke", value: volume.level, total: 1, step: 0.0625, spoken: volume.level.formatted(.percent.precision(.fractionLength(0)))) { volume.set($0) } commit: { volume.set($0) }
-                .frame(height: 28)
+                .modifier(Grip())
             Image(systemName: "speaker.wave.3.fill").accessibilityHidden(true)
         }
         .font(.footnote).foregroundStyle(.white.opacity(0.75))
@@ -165,13 +180,14 @@ private struct Timeline: View {
         let position = min(scrub ?? player.position, max(player.duration, 1))
         return VStack(spacing: 2) {
             FatSlider(title: "Position", value: position, total: max(player.duration, 1), step: 10, spoken: time(position)) { scrub = $0 } commit: { player.seek($0); scrub = nil }
-                .frame(height: 28)
+                .modifier(Grip())
             HStack {
                 Text(time(position)).accessibilityIdentifier("elapsed").frame(maxWidth: .infinity, alignment: .leading)
                 if let badge { Text(badge).layoutPriority(1) }
                 Text("−" + time(player.duration - position)).frame(maxWidth: .infinity, alignment: .trailing)
             }
             .font(.caption.weight(.semibold).monospacedDigit()).opacity(0.8).lineLimit(1).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .allowsHitTesting(false)
         }
     }
 }

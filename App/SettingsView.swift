@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum SettingsPage: String, CaseIterable {
-    case server = "Server & Mediathek", audio = "Wiedergabe & Audio", look = "Darstellung"
+    case server = "Server & Mediathek", audio = "Wiedergabe & Audio", look = "Darstellung", glass = "Liquid Glass"
     case lyrics = "Songtexte", scrobble = "Scrobbeln & Statistik", storage = "Downloads & Speicher", downtify = "Downtify"
 
     var detail: String {
@@ -9,6 +9,7 @@ enum SettingsPage: String, CaseIterable {
         case .server: "Verbindung, Bibliothek und Scan"
         case .audio: "Qualität, Equalizer, Überblenden, Lautstärke"
         case .look: "Farben, Player, Startseite und Raster"
+        case .glass: "Biegung, Unschärfe, Rand und Farbe"
         case .lyrics: "Schriftgröße und Online-Suche"
         case .scrobble: "Meldungen an den Server und dein Hörverlauf"
         case .storage: "Geladene Musik, Automatik und Cache"
@@ -20,6 +21,7 @@ enum SettingsPage: String, CaseIterable {
         case .server: "server.rack"
         case .audio: "waveform"
         case .look: "paintbrush"
+        case .glass: "drop"
         case .lyrics: "quote.bubble"
         case .scrobble: "chart.bar"
         case .storage: "arrow.down.circle"
@@ -31,6 +33,7 @@ enum SettingsPage: String, CaseIterable {
         case .server: ServerSettings()
         case .audio: AudioSettings()
         case .look: LookSettings()
+        case .glass: GlassSettings()
         case .lyrics: LyricsSettings()
         case .scrobble: ScrobbleSettings()
         case .storage: StorageSettings()
@@ -208,6 +211,65 @@ private struct LookSettings: View {
                 NavigationLink("Startseite anpassen", value: Route.homeEditor)
             }
         }
+    }
+}
+
+private struct GlassSettings: View {
+    var body: some View {
+        Form {
+            Section("Glas") { ForEach([GlassLook.bend, .edge, .blur], id: \.self) { GlassRow(look: $0) } }
+            Section("Farbe") { ForEach([GlassLook.saturation, .brightness, .tint], id: \.self) { GlassRow(look: $0) } }
+            Section("Rand") { ForEach([GlassLook.rim, .glow, .shadow], id: \.self) { GlassRow(look: $0) } }
+            Section {
+                Button("Auf Standard zurücksetzen") {
+                    for look in GlassLook.allCases { UserDefaults.standard.removeObject(forKey: look.key) }
+                    GlassView.refresh()
+                }
+            } footer: { Text("Gilt sofort für alle Glasflächen. Wenig Tönung macht das Glas klarer, aber die Schrift schlechter lesbar.") }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) { preview }
+    }
+
+    /// Bleibt oben stehen. Die Farben darunter lassen sich verschieben.
+    private var preview: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 12) {
+                ForEach(0..<12, id: \.self) { i in
+                    let color = Theme.accents[i % Theme.accents.count].color
+                    RoundedRectangle(cornerRadius: 12).fill(color.gradient).frame(width: 116, height: 116)
+                        .overlay { Circle().strokeBorder(.white, lineWidth: 9).padding(20) }
+                        .overlay(alignment: .bottomLeading) { Text("Album \(i + 1)").font(.headline).foregroundStyle(.white).padding(8) }
+                }
+            }
+            .padding(.horizontal, 20)
+        }
+        .scrollIndicators(.hidden).accessibilityHidden(true)
+        .overlay {
+            HStack(spacing: 8) {
+                Label("Vorschau", systemImage: "music.note").font(.headline).frame(maxWidth: .infinity).frame(height: 58).glass(29)
+                Image(systemName: "magnifyingglass").font(.title3.weight(.semibold)).frame(width: 58, height: 58).glass(29)
+            }
+            .padding(.horizontal, 36).allowsHitTesting(false).accessibilityHidden(true)
+        }
+        .padding(.vertical, 14).background(Color(.systemBackground))
+    }
+}
+
+private struct GlassRow: View {
+    var look: GlassLook
+    @AppStorage private var value: Double
+    init(look: GlassLook) {
+        self.look = look
+        _value = AppStorage(wrappedValue: look.standard, look.key)
+    }
+    var body: some View {
+        let share = (value - look.range.lowerBound) / (look.range.upperBound - look.range.lowerBound)
+        let text = share.formatted(.percent.precision(.fractionLength(0)))
+        VStack(alignment: .leading) {
+            LabeledContent(look.title, value: text)
+            Slider(value: $value, in: look.range) { Text(look.title) }.accessibilityValue(text)
+        }
+        .onChange(of: value) { GlassView.refresh() }
     }
 }
 
