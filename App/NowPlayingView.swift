@@ -293,8 +293,8 @@ struct QueueView: View {
                             }
                         }
                         .foregroundStyle(.primary)
+                        .listRowBackground(Color.white.opacity(0.1))
                     }
-                    .listRowBackground(Color.white.opacity(0.1))
                     .onDelete { player.removeUpcoming($0) }
                     .onMove { player.moveUpcoming($0, $1) }
                 }

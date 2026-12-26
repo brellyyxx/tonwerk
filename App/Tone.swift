@@ -43,7 +43,7 @@ struct Tone: Equatable, Sendable {
             for i in 0..<3 { bucket.sum[i] += linear[i] * weight }
             buckets[hue] = bucket
         }
-        let best = buckets.max { $0.value.weight < $1.value.weight }?.value ?? (1, [0, 0, 0])
+        let best = buckets.max { $0.value.weight < $1.value.weight }?.value ?? (weight: 1, sum: [0, 0, 0])
         (red, green, blue) = (best.sum[0] / best.weight, best.sum[1] / best.weight, best.sum[2] / best.weight)
         dim = peak > 0.11 ? pow(0.11 / peak, 1 / 2.2) : 1
     }
@@ -170,7 +170,7 @@ struct Pill: ButtonStyle {
                 .padding(.horizontal, style.wide ? 18 : 0)
                 .frame(maxWidth: style.wide ? .infinity : nil, minHeight: 50).frame(minWidth: 50)
                 .foregroundStyle(style.filled ? Theme.label(on: color) : .primary)
-                .background(style.filled ? AnyShapeStyle(color) : AnyShapeStyle(.primary.opacity(0.12)), in: .capsule)
+                .background(style.filled ? AnyShapeStyle(color) : AnyShapeStyle(Color.primary.opacity(0.12)), in: .capsule)
                 .contentShape(.capsule)
                 .opacity(enabled ? configuration.isPressed ? 0.75 : 1 : 0.4)
                 .scaleEffect(configuration.isPressed && !still ? 0.96 : 1)
