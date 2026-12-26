@@ -2,7 +2,7 @@ import CoreMotion
 import SwiftUI
 
 /// Liquid Glass gibt es erst ab iOS 26. Hier entsteht es aus dem Live-Bild dahinter, das die GPU am Rand über ein Netz biegt,
-/// dazu Tönung, Glanz, Lichtkante und Schatten.
+/// dazu Tönung, Glanz, Lichtkante und Schatten. Getönt ist vor allem die Mitte, damit die Schrift lesbar und der gebogene Rand klar bleibt.
 struct Glass: UIViewRepresentable {
     enum Style { case regular, lens }
     var radius: CGFloat
@@ -25,7 +25,7 @@ final class GlassView: UIView {
     private let clip = UIView(), backdrop = Backdrop()
     /// Ersatz, falls iOS die private Ebene nicht mehr anbietet.
     private var fallback: UIVisualEffectView?
-    private let sheen = CAGradientLayer(), rim = CAGradientLayer(), edge = CAShapeLayer()
+    private let tint = CALayer(), glow = CALayer(), sheen = CAGradientLayer(), rim = CAGradientLayer(), edge = CAShapeLayer()
     private var laid = CGRect.zero, laidRadius: CGFloat = 0
 
     init(_ style: Glass.Style) {
@@ -35,20 +35,26 @@ final class GlassView: UIView {
         accessibilityElementsHidden = true
         clip.clipsToBounds = true
         addSubview(clip)
-        // Die Linse über den Symbolen bleibt klar, die Leiste ist leicht matt.
-        if TWBackdropClass() != nil, TWPrepareBackdrop(backdrop.layer, style == .lens ? 0 : 3.5, style == .lens ? 1 : 1.7, style == .lens ? 3 : 2) {
+        if TWBackdropClass() != nil, prepare() {
             clip.addSubview(backdrop)
         } else {
             let view = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterial))
             clip.addSubview(view)
             fallback = view
         }
-        clip.layer.addSublayer(sheen)
+        // Schatten als weich auslaufende Flächen: innen die Tönung, außen ein Lichtsaum, den die runde Form abschneidet.
+        tint.shadowOffset = .zero
+        tint.shadowRadius = 8
+        tint.isHidden = style == .lens
+        glow.shadowOffset = .zero
+        glow.shadowRadius = 4
+        glow.shadowColor = UIColor.white.cgColor
+        for part in [tint, sheen, glow] { clip.layer.addSublayer(part) }
         rim.type = .conic
         rim.startPoint = CGPoint(x: 0.5, y: 0.5)
         edge.fillColor = nil
         edge.strokeColor = UIColor.black.cgColor
-        edge.lineWidth = 1
+        edge.lineWidth = 1.1
         rim.mask = edge
         layer.addSublayer(rim)
         layer.shadowColor = UIColor.black.cgColor
@@ -63,7 +69,15 @@ final class GlassView: UIView {
     }
     required init?(coder: NSCoder) { nil }
 
+    /// Dunkel werden helle Flächen gedämpft, hell werden dunkle angehoben. Die Linse über den Symbolen bleibt klar.
+    @discardableResult private func prepare() -> Bool {
+        if style == .lens { return TWPrepareBackdrop(backdrop.layer, 0, 1, 1, 0, 3) }
+        let dark = traitCollection.userInterfaceStyle != .light
+        return TWPrepareBackdrop(backdrop.layer, 2, 1.8, dark ? 0.7 : 0.6, dark ? 0.03 : 0.38, 2)
+    }
+
     @objc private func paint() {
+        if fallback == nil { prepare() }
         let dark = traitCollection.userInterfaceStyle != .light, opaque = UIAccessibility.isReduceTransparencyEnabled && style == .regular
         clip.backgroundColor = opaque ? .secondarySystemBackground : .clear
         backdrop.isHidden = opaque
@@ -71,14 +85,15 @@ final class GlassView: UIView {
         func white(_ a: CGFloat) -> CGColor { UIColor(white: 1, alpha: a).cgColor }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        // Tönung und Glanz in einem: oben fällt mehr Licht ein, dunkel bleibt genug Kontrast für die weiße Schrift.
-        if style == .lens { sheen.colors = [white(0.16), white(0.05), white(0.1)] } else if dark {
-            sheen.colors = [UIColor(white: 0.2, alpha: 0.5).cgColor, UIColor(white: 0.08, alpha: 0.52).cgColor, UIColor(white: 0.13, alpha: 0.52).cgColor]
-        } else { sheen.colors = [white(0.72), white(0.58), white(0.66)] }
-        sheen.locations = [0, 0.5, 1]
-        let strong: CGFloat = dark ? 0.8 : 1, weak: CGFloat = dark ? 0.12 : 0.4
-        rim.colors = [white(strong), white(weak * 2), white(weak), white(strong * 0.6), white(weak * 2), white(weak), white(strong)]
-        rim.locations = [0, 0.14, 0.34, 0.5, 0.64, 0.86, 1]
+        tint.shadowColor = dark ? UIColor.black.cgColor : UIColor.white.cgColor
+        tint.shadowOpacity = opaque ? 0 : dark ? 0.36 : 0.45
+        glow.shadowOpacity = opaque ? 0 : style == .lens ? 0.45 : dark ? 0.6 : 0.8
+        sheen.isHidden = opaque
+        sheen.colors = style == .lens ? [white(0.14), white(0.02), white(0.08)] : [white(0.13), white(0.02), white(0.05)]
+        sheen.locations = [0, 0.45, 1]
+        // Zwei harte Glanzlichter in gegenüberliegenden Ecken, dazwischen fast nichts.
+        rim.colors = [1, 0.45, 0.12, 0.4, 0.85, 0.4, 0.12, 0.45, 1].map { white($0 * 0.95) }
+        rim.locations = [0, 0.1, 0.25, 0.4, 0.5, 0.6, 0.75, 0.9, 1]
         CATransaction.commit()
     }
 
@@ -102,12 +117,17 @@ final class GlassView: UIView {
         clip.layer.cornerRadius = r
         backdrop.frame = clip.bounds
         fallback?.frame = clip.bounds
-        sheen.frame = clip.bounds
+        for part in [tint, sheen, glow] { part.frame = clip.bounds }
+        let inset = min(9, r * 0.3)
+        tint.shadowPath = UIBezierPath(roundedRect: bounds.insetBy(dx: inset, dy: inset), cornerRadius: max(r - inset, 0)).cgPath
+        let ring = UIBezierPath(rect: bounds.insetBy(dx: -20, dy: -20))
+        ring.append(UIBezierPath(roundedRect: bounds, cornerRadius: r).reversing())
+        glow.shadowPath = ring.cgPath
         rim.frame = bounds
         edge.frame = bounds
         edge.path = UIBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), cornerRadius: max(r - 0.5, 0)).cgPath
         layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: r).cgPath
-        if fallback == nil { TWBend(backdrop.layer, r, style == .lens ? 13 : 17, style == .lens ? 12 : 24) }
+        if fallback == nil { TWBend(backdrop.layer, r, style == .lens ? 18 : 24, style == .lens ? 22 : 30, style == .lens ? 1.1 : 1) }
         CATransaction.commit()
     }
 }

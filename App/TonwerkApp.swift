@@ -143,7 +143,7 @@ struct RootView: View {
         }
         .overlay(alignment: .bottom) {
             Color.clear.frame(height: player.barHeight + 30)
-                .background(LinearGradient(colors: [.clear, Color(.systemBackground).opacity(0.6)], startPoint: .top, endPoint: .bottom), ignoresSafeAreaEdges: .bottom)
+                .background(LinearGradient(colors: [.clear, Color(.systemBackground).opacity(0.35)], startPoint: .top, endPoint: .bottom), ignoresSafeAreaEdges: .bottom)
                 .allowsHitTesting(false)
         }
         .overlay(alignment: .bottom) {

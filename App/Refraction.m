@@ -13,14 +13,22 @@ static id TWFilter(NSString *type) {
     return [filter respondsToSelector:make] ? ((id (*)(id, SEL, id))objc_msgSend)(filter, make, type) : nil;
 }
 
-BOOL TWPrepareBackdrop(CALayer *layer, CGFloat blur, CGFloat saturation, CGFloat scale) {
+BOOL TWPrepareBackdrop(CALayer *layer, CGFloat blur, CGFloat saturation, CGFloat gain, CGFloat bias, CGFloat scale) {
     // Private Schlüssel können in einem iOS-Update verschwinden. Eine Ausnahme darf die App nicht beenden.
     @try {
         NSMutableArray *filters = [NSMutableArray array];
-        if (saturation != 1) {
-            id color = TWFilter(@"colorSaturate");
+        if (saturation != 1 || gain != 1 || bias != 0) {
+            id color = TWFilter(@"colorMatrix");
             if (!color) return NO;
-            [color setValue:@(saturation) forKey:@"inputAmount"];
+            const float light[3] = { 0.2126f, 0.7152f, 0.0722f };
+            // Vier Zeilen (r, g, b, a) mit je vier Faktoren und einem festen Anteil.
+            float matrix[20] = { 0 };
+            for (int row = 0; row < 3; row++) {
+                for (int column = 0; column < 3; column++) matrix[row * 5 + column] = gain * (light[column] * (1 - saturation) + (row == column ? saturation : 0));
+                matrix[row * 5 + 4] = bias;
+            }
+            matrix[18] = 1;
+            [color setValue:[NSValue valueWithBytes:matrix objCType:"{CAColorMatrix=ffffffffffffffffffff}"] forKey:@"inputColorMatrix"];
             [filters addObject:color];
         }
         if (blur > 0) {
@@ -39,7 +47,7 @@ BOOL TWPrepareBackdrop(CALayer *layer, CGFloat blur, CGFloat saturation, CGFloat
     }
 }
 
-void TWBend(CALayer *layer, CGFloat radius, CGFloat depth, CGFloat shift) {
+void TWBend(CALayer *layer, CGFloat radius, CGFloat depth, CGFloat shift, CGFloat zoom) {
     enum { arc = 12, ringCount = 12, around = 4 * (arc + 1), vertexCount = around * ringCount + 1, faceCount = around * ringCount };
     // Anteil der Kantenbreite. Außen dicht, weil dort am stärksten gebogen wird, der erste Ring liegt knapp außerhalb.
     static const CGFloat steps[ringCount - 1] = { -0.08, 0, 0.06, 0.13, 0.21, 0.3, 0.4, 0.52, 0.66, 0.82, 1 };
@@ -50,6 +58,7 @@ void TWBend(CALayer *layer, CGFloat radius, CGFloat depth, CGFloat shift) {
     if (size.width < 2 || size.height < 2 || radius < 1 || ![type respondsToSelector:make]) return;
     radius = MIN(radius, MIN(size.width, size.height) / 2);
     depth = MIN(depth, radius * 0.95);
+    shift = MIN(shift, radius);
 
     TWVertex vertices[vertexCount];
     TWFace faces[faceCount];
@@ -63,9 +72,9 @@ void TWBend(CALayer *layer, CGFloat radius, CGFloat depth, CGFloat shift) {
         for (int ring = 0; ring < ringCount; ring++) {
             // Der letzte Ring sitzt auf dem Mittelpunkt der Ecke, innen bleibt alles unverzerrt.
             CGFloat d = ring < ringCount - 1 ? steps[ring] * depth : radius;
-            CGFloat rest = 1 - MIN(MAX(d / depth, 0), 1), source = MAX(d, 0) + shift * rest * rest * rest;
+            CGFloat rest = 1 - MIN(MAX(d / depth, 0), 1), source = MAX(d, 0) + shift * pow(rest, 2.4);
             TWVertex v;
-            v.from = CGPointMake((centers[corner].x + dx * (radius - source)) / size.width, (centers[corner].y + dy * (radius - source)) / size.height);
+            v.from = CGPointMake(0.5 + ((centers[corner].x + dx * (radius - source)) / size.width - 0.5) / zoom, 0.5 + ((centers[corner].y + dy * (radius - source)) / size.height - 0.5) / zoom);
             v.x = (centers[corner].x + dx * (radius - d)) / size.width;
             v.y = (centers[corner].y + dy * (radius - d)) / size.height;
             v.z = 0;

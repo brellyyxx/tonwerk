@@ -47,6 +47,7 @@ struct GlassBar: View {
             if !typing {
                 HStack(spacing: 0) {
                     switcher(small, max(long - 8, 0) / 3).frame(width: small ? height : long, height: height).glass(height / 2)
+                        .scaleEffect(grown ? 1.03 : 1)
                     Spacer(minLength: 0)
                     search
                 }
@@ -95,6 +96,9 @@ struct GlassBar: View {
                 if !small, let index = tabs.firstIndex(of: tab) {
                     Capsule().fill(.primary.opacity(lifted ? 0.05 : 0.14)).frame(width: cell, height: inner).offset(x: CGFloat(index) * cell)
                 }
+                // Licht unter dem Finger, das durch das Glas streut.
+                RadialGradient(colors: [.white.opacity(0.4), .clear], center: .center, startRadius: 0, endRadius: 75)
+                    .frame(width: 150, height: 150).offset(x: lens + cell / 2 - 75).opacity(grown ? 1 : 0).allowsHitTesting(false).accessibilityHidden(true)
                 ForEach(Array(tabs.enumerated()), id: \.element) { index, item in
                     let visible = !small || item == last
                     VStack(spacing: 1) {
