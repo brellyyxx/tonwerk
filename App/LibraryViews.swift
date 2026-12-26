@@ -60,7 +60,6 @@ struct AlbumView: View {
                         if let artist = album.artistId {
                             // NavigationLink in Listen reagiert sonst auf die ganze Zeile.
                             NavigationLink(value: Route.artist(artist)) { Text(album.artist ?? "").font(.title3) }.buttonStyle(.borderless).fixedSize()
-                                .navigationLinkIndicatorVisibility(.hidden)
                         } else { Text(album.artist ?? "").font(.title3) }
                         Text([album.genre, album.year.map(String.init), songs.allSatisfy(\.isLossless) && !songs.isEmpty ? "Lossless" : nil, "\(songs.count) Titel"]
                             .compactMap { $0 }.joined(separator: " · ")).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
