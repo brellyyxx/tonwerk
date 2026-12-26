@@ -320,19 +320,46 @@ struct SearchView: View {
     @State private var store = Store.shared
     @State private var downtify = Downtify.shared
     @AppStorage("searchDowntify") private var remote = false
+    @FocusState private var focused: Bool
     var body: some View {
         Group {
             if remote, downtify.account != nil { DowntifySearch(query: query) } else { local }
         }
+        .scrollDismissesKeyboard(.immediately)
+        // Eigener Kopf: Der große Titel von iOS federt beim Ziehen mit, der Umschalter darunter nicht, beide lägen übereinander.
         .safeAreaInset(edge: .top, spacing: 0) {
-            if downtify.account != nil {
-                Picker("Quelle", selection: $remote) { Text("Mediathek").tag(false); Text("Downtify").tag(true) }
-                    .pickerStyle(.segmented).padding(.horizontal).padding(.vertical, 8).background(.bar)
+            VStack(spacing: 10) {
+                RootHeader(title: "Suche") {}
+                field.padding(.horizontal, 20)
+                if downtify.account != nil {
+                    Picker("Quelle", selection: $remote) { Text("Mediathek").tag(false); Text("Downtify").tag(true) }
+                        .pickerStyle(.segmented).padding(.horizontal, 20)
+                }
             }
+            .padding(.bottom, 10).background(Color(.systemBackground))
         }
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: remote && downtify.account != nil ? "Titel suchen oder Link einfügen" : "Suchen")
-        .autocorrectionDisabled().textInputAutocapitalization(.never)
+        .toolbar(.hidden, for: .navigationBar)
         .navigationTitle("Suche")
+    }
+
+    private var field: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+                TextField(remote && downtify.account != nil ? "Titel suchen oder Link einfügen" : "Suchen", text: $query)
+                    .focused($focused).submitLabel(.search).autocorrectionDisabled().textInputAutocapitalization(.never)
+                    .accessibilityAddTraits(.isSearchField)
+                if !query.isEmpty {
+                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).frame(width: 32, height: 44).contentShape(.rect) }
+                        .buttonStyle(.plain).accessibilityLabel("Suchtext löschen")
+                }
+            }
+            .padding(.horizontal, 10).frame(minHeight: 44)
+            .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 12))
+            .contentShape(.rect).onTapGesture { focused = true }
+            if focused { Button("Abbrechen") { query = ""; focused = false }.transition(.move(edge: .trailing).combined(with: .opacity)) }
+        }
+        .animation(.smooth(duration: 0.25), value: focused)
     }
 
     private var local: some View {

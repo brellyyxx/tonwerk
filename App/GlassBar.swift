@@ -90,11 +90,12 @@ struct GlassBar: View {
     private func switcher(_ small: Bool, _ cell: CGFloat) -> some View {
         let shown = lifted ? hover : tab, inner = height - 8
         return ZStack(alignment: .leading) {
-            if !small, let index = tabs.firstIndex(of: tab) {
-                Capsule().fill(.primary.opacity(lifted ? 0.05 : 0.14)).frame(width: cell, height: inner).offset(x: CGFloat(index) * cell)
-            }
-            HStack(spacing: 0) {
-                ForEach(tabs, id: \.self) { item in
+            // Jeder Tab behält seinen Platz und blendet nur aus, allein der offene wandert in den Knopf.
+            ZStack(alignment: .leading) {
+                if !small, let index = tabs.firstIndex(of: tab) {
+                    Capsule().fill(.primary.opacity(lifted ? 0.05 : 0.14)).frame(width: cell, height: inner).offset(x: CGFloat(index) * cell)
+                }
+                ForEach(Array(tabs.enumerated()), id: \.element) { index, item in
                     let visible = !small || item == last
                     VStack(spacing: 1) {
                         Image(systemName: item.symbol).font(.system(size: small ? 22 : 20, weight: .medium)).frame(height: 25)
@@ -102,14 +103,16 @@ struct GlassBar: View {
                         if !small { Text(item.rawValue).font(.system(size: 10.5, weight: .semibold)).fixedSize() }
                     }
                     .foregroundStyle(shown == item ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
-                    .frame(width: small ? (visible ? inner : 0) : cell, height: inner)
-                    .opacity(visible ? 1 : 0)
+                    .frame(width: small && visible ? inner : cell, height: inner)
+                    .animation(.easeOut(duration: 0.15)) { $0.opacity(visible ? 1 : 0) }
+                    .offset(x: small && visible ? 0 : CGFloat(index) * cell)
                     .accessibilityElement(children: .ignore).accessibilityLabel(item.rawValue).accessibilityIdentifier("tab.\(item.rawValue)")
                     .accessibilityAddTraits(tab == item ? [.isButton, .isSelected] : .isButton)
                     .accessibilityAction { choose(item) }
                     .accessibilityHidden(!visible)
                 }
             }
+            .frame(width: small ? inner : cell * 3, height: inner, alignment: .leading).clipShape(.capsule)
             if lifted {
                 // Liegt über den Symbolen und bricht sie.
                 Glass(radius: inner / 2, style: .lens).frame(width: cell, height: inner)
