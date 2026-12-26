@@ -94,7 +94,7 @@ struct DowntifyFind {
 
     func version() async throws -> String { try await send("GET", "api/version") as? String ?? "" }
 
-    static func isLink(_ text: String) -> Bool { text.lowercased().hasPrefix("https://") || text.lowercased().hasPrefix("http://") }
+    nonisolated static func isLink(_ text: String) -> Bool { text.lowercased().hasPrefix("https://") || text.lowercased().hasPrefix("http://") }
 
     func find(_ text: String) async throws -> DowntifyFind {
         guard Self.isLink(text) else {
