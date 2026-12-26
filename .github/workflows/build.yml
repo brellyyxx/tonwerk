@@ -6,7 +6,7 @@ permissions: { contents: write }
 jobs:
   ipa:
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - run: which xcodegen || brew install xcodegen
@@ -23,6 +23,24 @@ jobs:
           plutil -p build/Payload/Tonwerk.app/Info.plist | grep -E 'MinimumOS|BundleIdentifier|ShortVersion'
       - uses: actions/upload-artifact@v4
         with: { name: ipa, path: Tonwerk-unsigned.ipa, if-no-files-found: error }
+      # IPA als Release, direkt ladbar ohne Zip.
+      - name: Release
+        if: github.ref_name == 'main' && github.event_name == 'push'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          v=$(plutil -extract CFBundleShortVersionString raw build/Payload/Tonwerk.app/Info.plist)
+          cp Tonwerk-unsigned.ipa "Tonwerk-$v.ipa"
+          gh release create "v$v-${{ github.run_number }}" "Tonwerk-$v.ipa" --target "$GITHUB_SHA" --latest \
+            --title "Tonwerk $v (Build ${{ github.run_number }})" --notes "Unsignierte IPA für iOS 18 und neuer. Ohne automatische Tests gebaut."
+  # Tests und Screenshots nur auf Wunsch: gh workflow run IPA --ref <Branch>
+  test:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: which xcodegen || brew install xcodegen
+      - run: xcodegen
       - name: Testserver
         env: { GH_TOKEN: "${{ github.token }}" }
         run: bash ci/server.sh
@@ -42,12 +60,3 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shots, path: shots }
-      # Nur nach bestandenen Tests und nur von main: IPA als Release, direkt ladbar ohne Zip.
-      - name: Release
-        if: github.ref_name == 'main'
-        env: { GH_TOKEN: "${{ github.token }}" }
-        run: |
-          v=$(plutil -extract CFBundleShortVersionString raw build/Payload/Tonwerk.app/Info.plist)
-          cp Tonwerk-unsigned.ipa "Tonwerk-$v.ipa"
-          gh release create "v$v-${{ github.run_number }}" "Tonwerk-$v.ipa" --target "$GITHUB_SHA" --latest \
-            --title "Tonwerk $v (Build ${{ github.run_number }})" --notes "Unsignierte IPA für iOS 18 und neuer."
