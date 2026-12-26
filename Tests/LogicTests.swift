@@ -89,8 +89,8 @@ final class LogicTests: XCTestCase {
             let gray = zip([d.r, d.g, d.b], [235.0, 235, 245]).map { linear(srgb($0) * 0.4 + $1 / 255 * 0.6) }
             XCTAssertGreaterThanOrEqual(contrast(Tone.luminance(gray[0], gray[1], gray[2]), dark), 4.5, "\(p)")
             XCTAssertGreaterThanOrEqual(contrast(0, light), 12, "\(p)")
-            let peak = Tone.luminance(linear(p[0] * tone.dim), linear(p[1] * tone.dim), linear(p[2] * tone.dim))
-            XCTAssertGreaterThanOrEqual(contrast(1, peak), 4.5, "\(p)")
+            // Player: weiße Schrift auf jeder der neun Farben.
+            for c in Tone(pixels: Array(repeating: p, count: 9)).mesh { XCTAssertGreaterThanOrEqual(contrast(1, Tone.luminance(c[0], c[1], c[2])), 4.5, "\(p)") }
         }
         // Eine kräftige Fläche gewinnt gegen viel Grau.
         let mixed = Tone(pixels: Array(repeating: [0.5, 0.5, 0.5], count: 12) + Array(repeating: [0.9, 0.1, 0.1], count: 4))

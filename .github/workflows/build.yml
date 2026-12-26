@@ -42,11 +42,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shots, path: shots }
-      # Nur nach bestandenen Tests: IPA als Release, direkt ladbar ohne Zip.
+      # Nur nach bestandenen Tests und nur von main: IPA als Release, direkt ladbar ohne Zip.
       - name: Release
+        if: github.ref_name == 'main'
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           v=$(plutil -extract CFBundleShortVersionString raw build/Payload/Tonwerk.app/Info.plist)
           cp Tonwerk-unsigned.ipa "Tonwerk-$v.ipa"
-          gh release create "v$v-${{ github.run_number }}" "Tonwerk-$v.ipa" --target "$GITHUB_SHA" ${{ github.ref_name == 'main' && '--latest' || '--prerelease' }} \
+          gh release create "v$v-${{ github.run_number }}" "Tonwerk-$v.ipa" --target "$GITHUB_SHA" --latest \
             --title "Tonwerk $v (Build ${{ github.run_number }})" --notes "Unsignierte IPA für iOS 18 und neuer."

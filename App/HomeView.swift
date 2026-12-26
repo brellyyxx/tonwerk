@@ -2,15 +2,15 @@ import SwiftUI
 
 struct HomeSection: Codable, Identifiable, Hashable {
     enum Kind: String, Codable, CaseIterable {
-        case resume, quick, playlists, radios, newest, recent, frequent, random
+        case resume, recent, newest, playlists, quick, frequent, radios, random
         var title: String {
             switch self {
-            case .resume: "Weiterhören"
+            case .resume: "Top-Auswahl für dich"
             case .quick: "Schnellstart"
             case .playlists: "Deine Playlists"
             case .radios: "Radiosender"
             case .newest: "Neu hinzugefügt"
-            case .recent: "Zuletzt gehört"
+            case .recent: "Zuletzt gespielt"
             case .frequent: "Meistgehört"
             case .random: "Zum Entdecken"
             }
@@ -29,42 +29,69 @@ struct HomeSection: Codable, Identifiable, Hashable {
 
 struct HomeView: View {
     @State private var sections = HomeSection.load()
-    @State private var editing = false
     @State private var store = Store.shared
     @State private var reload = 0
-    /// Das Cover, das im großen Regal gerade vorn steht.
-    @State private var front: String?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
+                RootHeader(title: "Start") {
+                    NavigationLink(value: Route.settings(.server)) {
+                        Text(store.api?.user.prefix(1).uppercased() ?? "").font(.headline).foregroundStyle(.white)
+                            .frame(width: 36, height: 36)
+                            .background(LinearGradient(colors: [Color(red: 0.93, green: 0.25, blue: 0.4), Color(red: 0.8, green: 0.08, blue: 0.25)], startPoint: .top, endPoint: .bottom), in: .circle)
+                            .frame(width: 44, height: 44).contentShape(.circle)
+                    }
+                    .buttonStyle(.plain).accessibilityLabel("Konto und Server")
+                }
+                .padding(.bottom, 14)
                 if store.isOffline {
                     HStack {
                         Label(store.offlineMode ? "Offline-Modus" : "Kein Netz", systemImage: "wifi.slash")
                         Spacer()
                         if store.offlineMode { Button("Ausschalten") { store.offlineMode = false } }
                     }
-                    .padding().background(.quaternary, in: .rect(cornerRadius: 12)).padding(.horizontal).padding(.bottom, 26)
+                    .padding().background(.quaternary, in: .rect(cornerRadius: 14)).padding(.horizontal, 20).padding(.bottom, 26)
                 }
-                ForEach(sections.filter(\.on)) { Shelf(kind: $0.kind, front: $front).id("\($0.kind)-\(reload)") }
+                ForEach(sections.filter(\.on)) { Shelf(kind: $0.kind).id("\($0.kind)-\(reload)") }
             }
-            .padding(.vertical)
+            .padding(.bottom)
         }
         .refreshable { reload += 1 }
-        .background(Ambience(cover: front ?? Player.shared.song?.coverArt))
-        .navigationTitle("Start")
-        .toolbar {
-            Button("Start anpassen", systemImage: "slider.horizontal.3") { editing = true }.tint(.primary)
-        }
-        .sheet(isPresented: $editing) {
-            NavigationStack {
-                HomeEditor()
-                .navigationTitle("Start anpassen").navigationBarTitleDisplayMode(.inline)
-                .toolbar { Button("Fertig") { editing = false } }
-            }
-        }
-        .onChange(of: editing) { if !editing { sections = HomeSection.load() } }
+        .rootPage()
         .onAppear { sections = HomeSection.load() }
+    }
+}
+
+/// Hohe Karte in der Farbe ihres Covers.
+private struct PickCard: View {
+    var label: String
+    var album: Album
+    @State private var tone: Tone?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+            Color.clear.frame(width: 262, height: 352)
+                .background(alignment: .top) {
+                    Cover(id: album.coverArt, large: true, radius: 0).frame(width: 262)
+                        .mask(LinearGradient(stops: [.init(color: .black, location: 0.78), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+                }
+                .overlay(alignment: .bottom) {
+                    VStack(spacing: 3) {
+                        Text(album.name).font(.headline).lineLimit(1)
+                        Text(album.artist ?? "").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                        Text("\(album.songCount ?? 0) Titel").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 16).padding(.bottom, 14)
+                }
+                .background(tone?.color ?? Color(.secondarySystemBackground))
+                .clipShape(.rect(cornerRadius: 14))
+                .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
+        }
+        .frame(width: 262).contentShape(.rect).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .accessibilityElement(children: .combine)
+        .task(id: album.coverArt) { tone = await Covers.shared.tone(album.coverArt) }
     }
 }
 
@@ -82,11 +109,8 @@ struct HomeEditor: View {
 
 private struct Shelf: View {
     var kind: HomeSection.Kind
-    @Binding var front: String?
-    @State private var focused: String?
-    @State private var fresh = false
-    @Environment(\.accessibilityReduceMotion) private var still
     @State private var albums: [Album] = []
+    @State private var picks: [(label: String, album: Album)] = []
     @State private var playlists: [Playlist] = []
     @State private var radios: [Radio] = []
     @State private var failed = false
@@ -102,11 +126,11 @@ private struct Shelf: View {
                 case .playlists: playlists = try await store.call("getPlaylists").playlists?.playlist ?? []
                 case .radios: radios = try await store.call("getInternetRadioStations").internetRadioStations?.internetRadioStation ?? []
                 case .resume:
-                    let recent = try await store.albums("recent", size: 8)
-                    // Beim ersten Start gibt es noch keinen Verlauf.
-                    fresh = recent.isEmpty
-                    albums = fresh ? try await store.albums("random", size: 8) : recent
-                    front = albums.first?.coverArt
+                    var found: [(label: String, album: Album)] = []
+                    for (label, type, count) in [("Weiterhören", "recent", 1), ("Neu auf deinem Server", "newest", 1), ("Oft gehört", "frequent", 2), ("Zum Entdecken", "random", 4)] {
+                        for album in try await store.albums(type, size: count) where !found.contains(where: { $0.album.id == album.id }) { found.append((label, album)) }
+                    }
+                    picks = found
                 case .newest, .recent, .frequent, .random: albums = try await store.albums(kind.rawValue)
                 }
             } catch { failed = !Task.isCancelled }
@@ -116,25 +140,18 @@ private struct Shelf: View {
     @ViewBuilder private var content: some View {
         switch kind {
         case .resume:
-            if !albums.isEmpty {
-                VStack(alignment: .leading, spacing: 12) {
-                    Text(fresh ? "Für den Anfang" : kind.title).font(.display(.title3)).padding(.horizontal).accessibilityAddTraits(.isHeader)
+            if !picks.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(kind.title).font(.title2.bold()).padding(.horizontal, 20).accessibilityAddTraits(.isHeader)
                     ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHStack(alignment: .top, spacing: 16) {
-                            ForEach(albums) { album in
-                                stage(album)
-                                    .containerRelativeFrame(.horizontal) { width, _ in min(width * 0.82, 360) }
-                                    .scrollTransition(.interactive) { [still] card, phase in
-                                        card.scaleEffect(1 - abs(phase.value) * 0.08)
-                                            .rotation3DEffect(.degrees(still ? 0 : phase.value * -22), axis: (0, 1, 0), perspective: 0.5)
-                                    }
+                        LazyHStack(spacing: 12) {
+                            ForEach(picks, id: \.album.id) { pick in
+                                NavigationLink(value: Route.album(pick.album.id)) { PickCard(label: pick.label, album: pick.album) }.buttonStyle(.plain)
                             }
                         }
                         .scrollTargetLayout()
                     }
-                    .contentMargins(.horizontal, 20, for: .scrollContent)
-                    .scrollTargetBehavior(.viewAligned).scrollPosition(id: $focused).scrollClipDisabled()
-                    .onChange(of: focused) { if let hit = albums.first(where: { $0.id == focused }) { front = hit.coverArt } }
+                    .contentMargins(.horizontal, 20, for: .scrollContent).scrollTargetBehavior(.viewAligned)
                 }
             }
         case .quick:
@@ -148,46 +165,24 @@ private struct Shelf: View {
                     Player.shared.play(try await store.call("getStarred2").starred2?.song ?? [], shuffle: true)
                 }
             }
-            .padding(.horizontal)
+            .padding(.horizontal, 20)
         case .playlists:
             row(playlists.isEmpty, Route.playlists) {
                 ForEach(playlists) { p in
-                    NavigationLink(value: Route.playlist(p)) { Tile(title: p.name, subtitle: "\(p.songCount ?? 0) Titel", cover: p.coverArt).frame(width: 156) }
+                    NavigationLink(value: Route.playlist(p)) { Tile(title: p.name, subtitle: "\(p.songCount ?? 0) Titel", cover: p.coverArt).frame(width: 160) }
                 }
             }
         case .radios:
             row(radios.isEmpty, Route.radios) {
                 ForEach(radios) { r in
-                    Button { Player.shared.play([r.song]) } label: { Tile(title: r.name, symbol: "antenna.radiowaves.left.and.right").frame(width: 156) }
+                    Button { Player.shared.play([r.song]) } label: { Tile(title: r.name, symbol: "antenna.radiowaves.left.and.right").frame(width: 160) }
                 }
             }
         case .newest, .recent, .frequent, .random:
             row(albums.isEmpty, Route.albumList(kind.rawValue, kind.title)) {
                 ForEach(albums) { a in
-                    NavigationLink(value: Route.album(a.id)) { Tile(title: a.name, subtitle: a.artist, cover: a.coverArt).frame(width: 156) }
+                    NavigationLink(value: Route.album(a.id)) { Tile(title: a.name, subtitle: a.artist, cover: a.coverArt).frame(width: 160) }
                 }
-            }
-        }
-    }
-
-    /// Großes Cover zum Durchwischen, der Knopf spielt sofort los.
-    private func stage(_ album: Album) -> some View {
-        NavigationLink(value: Route.album(album.id)) {
-            VStack(alignment: .leading, spacing: 4) {
-                Cover(id: album.coverArt, large: true, radius: 24).shadow(color: .black.opacity(0.3), radius: 18, y: 10).padding(.bottom, 10)
-                Text(album.name).font(.display(.title2)).lineLimit(1).minimumScaleFactor(0.7)
-                Text(album.artist ?? "").foregroundStyle(.secondary).lineLimit(1)
-            }
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .overlay(alignment: .top) {
-            Color.clear.aspectRatio(1, contentMode: .fit).overlay(alignment: .bottomTrailing) {
-                Button { store.perform { Player.shared.play(try await store.albumSongs(album.id)) } } label: {
-                    Image(systemName: "play.fill").font(.title2).frame(width: 60, height: 60)
-                }
-                .buttonStyle(Pill(wide: false)).shadow(color: .black.opacity(0.35), radius: 10, y: 4)
-                .padding(16).accessibilityLabel("\(album.name) abspielen")
             }
         }
     }
@@ -207,16 +202,16 @@ private struct Shelf: View {
         if !empty {
             VStack(alignment: .leading, spacing: 10) {
                 NavigationLink(value: route) {
-                    HStack(spacing: 4) { Text(kind.title).font(.display(.title3)); Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.secondary) }
+                    HStack(spacing: 4) { Text(kind.title).font(.title2.bold()); Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.secondary) }
                         .frame(minHeight: 32).contentShape(.rect)
                 }
-                .buttonStyle(.plain).padding(.horizontal)
+                .buttonStyle(.plain).padding(.horizontal, 20)
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: 14, content: items).buttonStyle(.plain).padding(.horizontal)
+                    LazyHStack(alignment: .top, spacing: 14, content: items).buttonStyle(.plain).padding(.horizontal, 20)
                 }
             }
         } else if failed, !store.isOffline {
-            Text("\(kind.title): konnte nicht geladen werden").font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
+            Text("\(kind.title): konnte nicht geladen werden").font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 20)
         }
     }
 }

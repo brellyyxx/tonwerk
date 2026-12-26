@@ -3,78 +3,48 @@ import SwiftUI
 struct LibraryView: View {
     @State private var store = Store.shared
     @State private var newest: [Album] = []
-    @Environment(\.dynamicTypeSize) private var type
-    private let tiles: [(String, String, Route)] = [
-        ("Alben", "square.stack.fill", .allAlbums), ("Interpreten", "music.mic", .artists),
-        ("Titel", "music.note", .songs), ("Playlists", "music.note.list", .playlists),
-    ]
     private let rows: [(String, String, Route)] = [
-        ("Favoriten", "heart.fill", .favorites), ("Neu hinzugefügt", "clock.badge.checkmark", .albumList("newest", "Neu hinzugefügt")),
-        ("Zuletzt gehört", "clock.arrow.circlepath", .albumList("recent", "Zuletzt gehört")), ("Genres", "guitars.fill", .genres),
-        ("Radio", "antenna.radiowaves.left.and.right", .radios), ("Downloads", "arrow.down.circle.fill", .downloads),
+        ("Playlists", "music.note.list", .playlists), ("Interpreten", "music.mic", .artists), ("Alben", "square.stack", .allAlbums),
+        ("Titel", "music.note", .songs), ("Favoriten", "star", .favorites), ("Genres", "guitars", .genres),
+        ("Radio", "antenna.radiowaves.left.and.right", .radios), ("Downloads", "arrow.down.circle", .downloads),
     ]
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 20) {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: type.isAccessibilitySize ? 300 : 150), spacing: 12)], spacing: 12) {
-                    ForEach(tiles.indices, id: \.self) { i in
-                        NavigationLink(value: tiles[i].2) {
-                            LibraryTile(title: tiles[i].0, symbol: tiles[i].1, album: newest.isEmpty ? nil : newest[i % newest.count])
-                        }
-                        .buttonStyle(.plain)
+            VStack(alignment: .leading, spacing: 0) {
+                RootHeader(title: "Mediathek") {
+                    Menu("Mediathek-Optionen", systemImage: "ellipsis") {
+                        Toggle("Offline-Modus", systemImage: "wifi.slash", isOn: $store.offlineMode)
                     }
+                    .labelStyle(RoundLabel()).tint(.primary)
                 }
-                VStack(spacing: 0) {
-                    ForEach(rows.indices, id: \.self) { i in
-                        NavigationLink(value: rows[i].2) {
-                            HStack(spacing: 14) {
-                                Image(systemName: rows[i].1).foregroundStyle(.tint).frame(width: 28).accessibilityHidden(true)
-                                Text(rows[i].0)
-                                Spacer()
-                                Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.tertiary).accessibilityHidden(true)
-                            }
-                            .padding(.horizontal, 16).frame(minHeight: 52).contentShape(.rect)
+                .padding(.bottom, 6)
+                ForEach(rows, id: \.0) { row in
+                    NavigationLink(value: row.2) {
+                        HStack(spacing: 15) {
+                            Image(systemName: row.1).foregroundStyle(.tint).frame(width: 28).accessibilityHidden(true)
+                            Text(row.0)
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.tertiary).accessibilityHidden(true)
                         }
-                        .buttonStyle(.plain)
-                        if i < rows.count - 1 { Divider().padding(.leading, 58) }
+                        .font(.title3).padding(.trailing, 20).frame(minHeight: 50).contentShape(.rect)
                     }
+                    .buttonStyle(.plain)
+                    Divider()
                 }
-                .background(Color(.secondarySystemGroupedBackground).opacity(0.8), in: .rect(cornerRadius: 20))
-                Toggle("Offline-Modus", systemImage: "wifi.slash", isOn: $store.offlineMode)
-                    .padding(.horizontal, 16).frame(minHeight: 56)
-                    .background(Color(.secondarySystemGroupedBackground).opacity(0.8), in: .rect(cornerRadius: 20))
+                .padding(.leading, 20)
+                if !newest.isEmpty {
+                    NavigationLink(value: Route.albumList("newest", "Zuletzt hinzugefügt")) {
+                        HStack(spacing: 5) { Text("Zuletzt hinzugefügt").font(.title2.bold()); Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.secondary) }
+                    }
+                    .buttonStyle(.plain).padding(.horizontal, 20).padding(.top, 28).padding(.bottom, 12)
+                    AlbumGrid(albums: newest)
+                }
             }
-            .padding(.horizontal).padding(.vertical, 8)
+            .padding(.bottom)
         }
-        .navigationTitle("Mediathek")
-        .task(id: store.context) { newest = (try? await store.albums("newest", size: 4)) ?? newest }
-    }
-}
-
-/// Kachel in der Farbe eines Covers aus der eigenen Sammlung.
-private struct LibraryTile: View {
-    var title, symbol: String
-    var album: Album?
-    @State private var tone: Tone?
-
-    var body: some View {
-        VStack(alignment: .leading) {
-            Image(systemName: symbol).font(.title3.weight(.semibold)).accessibilityHidden(true)
-            Spacer(minLength: 24)
-            Text(title).font(.display(.headline)).lineLimit(1).minimumScaleFactor(0.7)
-        }
-        .padding(16).frame(maxWidth: .infinity, minHeight: 124, alignment: .leading)
-        .background(alignment: .topTrailing) {
-            if let album {
-                Cover(id: album.coverArt, radius: 10).frame(width: 84).rotationEffect(.degrees(14)).shadow(color: .black.opacity(0.35), radius: 8, y: 4).offset(x: 14, y: -10)
-            }
-        }
-        .background { if let tone { tone.color } else { Rectangle().fill(.tint.opacity(0.16)).background(Color(.secondarySystemGroupedBackground)) } }
-        .clipShape(.rect(cornerRadius: 20))
-        .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(.primary.opacity(0.1), lineWidth: 0.5) }
-        .contentShape(.rect)
-        .task(id: album?.coverArt) { tone = await Covers.shared.tone(album?.coverArt) }
+        .rootPage()
+        .task(id: store.context) { newest = (try? await store.albums("newest", size: 20)) ?? newest }
     }
 }
 
@@ -89,24 +59,19 @@ struct AlbumView: View {
                     Hero(cover: album.coverArt, title: album.name) {
                         if let artist = album.artistId {
                             // NavigationLink in Listen reagiert sonst auf die ganze Zeile.
-                            NavigationLink(value: Route.artist(artist)) { Text(album.artist ?? "").font(.title3.weight(.medium)) }.buttonStyle(.borderless).fixedSize()
-                        } else { Text(album.artist ?? "").font(.title3.weight(.medium)) }
-                        Text([album.year.map(String.init), album.genre, "\(songs.count) Titel", album.duration.map { "\(max($0 / 60, 1)) Min." }]
-                            .compactMap { $0 }.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary)
-                        Stars(id: album.id, server: album.userRating)
-                        HStack(spacing: 10) {
-                            PlayButtons(songs: songs, compact: true)
-                            Heart(id: album.id, server: album.starred, param: "albumId").buttonStyle(.borderless)
-                            DownloadButton(songs: songs).buttonStyle(.borderless)
-                        }
-                        .padding(.horizontal).padding(.bottom, 12)
+                            NavigationLink(value: Route.artist(artist)) { Text(album.artist ?? "").font(.title3) }.buttonStyle(.borderless).fixedSize()
+                                .navigationLinkIndicatorVisibility(.hidden)
+                        } else { Text(album.artist ?? "").font(.title3) }
+                        Text([album.genre, album.year.map(String.init), songs.allSatisfy(\.isLossless) && !songs.isEmpty ? "Lossless" : nil, "\(songs.count) Titel"]
+                            .compactMap { $0 }.joined(separator: " · ")).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                        PlayButtons(songs: songs, plain: true).padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 8)
                     }
                     .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Color.clear)
                     let discs = Set(songs.map { $0.discNumber ?? 1 }).sorted()
                     ForEach(discs, id: \.self) { disc in
                         Section(discs.count > 1 ? "CD \(disc)" : "") {
                             ForEach(songs.indices.filter { (songs[$0].discNumber ?? 1) == disc }, id: \.self) {
-                                SongRow(songs: songs, index: $0, numbered: true)
+                                SongRow(songs: songs, index: $0, numbered: true, owner: album.artist)
                             }
                         }
                     }
@@ -114,12 +79,18 @@ struct AlbumView: View {
                 .listStyle(.plain)
                 .modifier(HeroPage(cover: album.coverArt, title: album.name))
                 .toolbar {
-                    Menu("Album-Optionen", systemImage: "ellipsis.circle") {
+                    DownloadButton(songs: songs, round: true).tint(.primary)
+                    Menu("Album-Optionen", systemImage: "ellipsis") {
+                        let starred = store.isStarred(album.id, album.starred)
+                        Button(starred ? "Kein Favorit mehr" : "Favorit", systemImage: starred ? "star.slash" : "star") { store.setStar(!starred, album.id, param: "albumId", song: nil) }
+                        Menu("Bewerten", systemImage: "star.leadinghalf.filled") {
+                            ForEach((0...5).reversed(), id: \.self) { n in Button(n == 0 ? "Keine Bewertung" : String(repeating: "★", count: n)) { store.setRating(n, album.id) } }
+                        }
                         Button("Als Nächstes", systemImage: "text.line.first.and.arrowtriangle.forward") { Player.shared.playNext(songs) }
                         Button("Ans Ende der Warteschlange", systemImage: "text.append") { Player.shared.enqueue(songs) }
                         Button("Zu Playlist hinzufügen", systemImage: "text.badge.plus") { store.addToPlaylist = SongBatch(songs: songs) }
                     }
-                    .tint(.primary)
+                    .labelStyle(RoundLabel()).tint(.primary)
                 }
             }
         }
@@ -139,16 +110,11 @@ struct ArtistView: View {
                         Hero(cover: artist.coverArt, symbol: "music.mic", title: artist.name) {
                             HStack(spacing: 10) {
                                 Button { store.perform { Player.shared.play(try await store.artistSongs(id)) } } label: { PillLabel("Abspielen", "play.fill") }
-                                    .buttonStyle(Pill())
-                                Button { store.perform { Player.shared.play(try await store.artistSongs(id), shuffle: true) } } label: { Image(systemName: "shuffle") }
-                                    .buttonStyle(Pill(filled: false, wide: false)).accessibilityLabel("Zufall")
-                                Heart(id: id, server: artist.starred, param: "artistId")
-                                Button { store.perform { Downloads.shared.add(try await store.artistSongs(id)) } } label: {
-                                    Image(systemName: "arrow.down.circle").font(.title3).frame(width: 44, height: 44).contentShape(.rect)
-                                }
-                                .accessibilityLabel("Alles herunterladen")
+                                    .buttonStyle(Pill(plain: true))
+                                Button { store.perform { Player.shared.play(try await store.artistSongs(id), shuffle: true) } } label: { PillLabel("Zufall", "shuffle") }
+                                    .buttonStyle(Pill(filled: false))
                             }
-                            .padding(.horizontal).padding(.top, 8)
+                            .padding(.horizontal, 20).padding(.top, 14)
                         }
                         Picker("Ansicht", selection: $showSongs) { Text("Alben").tag(false); Text("Lieder").tag(true) }
                             .pickerStyle(.segmented).padding(.horizontal)
@@ -163,6 +129,14 @@ struct ArtistView: View {
                     .padding(.bottom)
                 }
                 .modifier(HeroPage(cover: artist.coverArt, title: artist.name))
+                .toolbar {
+                    Menu("Interpret-Optionen", systemImage: "ellipsis") {
+                        let starred = store.isStarred(id, artist.starred)
+                        Button(starred ? "Kein Favorit mehr" : "Favorit", systemImage: starred ? "star.slash" : "star") { store.setStar(!starred, id, param: "artistId", song: nil) }
+                        Button("Alles herunterladen", systemImage: "arrow.down.circle") { store.perform { Downloads.shared.add(try await store.artistSongs(id)) } }
+                    }
+                    .labelStyle(RoundLabel()).tint(.primary)
+                }
             }
         }
         .navigationBarTitleDisplayMode(.inline)
@@ -262,7 +236,7 @@ struct SortedSongs<Content: View>: View {
                     Text(sort.orders.down).tag(true)
                 }
             }
-            .pickerStyle(.inline).tint(.primary)
+            .pickerStyle(.inline).labelStyle(RoundLabel()).tint(.primary)
         }
     }
 }
@@ -291,7 +265,7 @@ struct FavoritesView: View {
             MixedResults(artists: hits?.artist ?? [], albums: hits?.album ?? [], songs: hits?.song ?? [], buttons: true)
                 .overlay {
                     if (hits?.artist ?? []).isEmpty, (hits?.album ?? []).isEmpty, (hits?.song ?? []).isEmpty {
-                        ContentUnavailableView("Noch keine Favoriten", systemImage: "heart", description: Text("Tippe bei Titeln, Alben oder Interpreten auf das Herz."))
+                        ContentUnavailableView("Noch keine Favoriten", systemImage: "star", description: Text("Tippe bei Titeln, Alben oder Interpreten auf den Stern."))
                     }
                 }
         }
@@ -362,9 +336,7 @@ struct SearchView: View {
     private var local: some View {
         MixedResults(artists: hits?.artist ?? [], albums: hits?.album ?? [], songs: hits?.song ?? [])
             .overlay {
-                if query.isEmpty {
-                    ContentUnavailableView("Musik suchen", systemImage: "magnifyingglass", description: Text("Interpreten, Alben und Titel auf deinem Server"))
-                } else if let hits, (hits.artist ?? []).isEmpty, (hits.album ?? []).isEmpty, (hits.song ?? []).isEmpty {
+                if query.isEmpty { GenreTiles() } else if let hits, (hits.artist ?? []).isEmpty, (hits.album ?? []).isEmpty, (hits.song ?? []).isEmpty {
                     ContentUnavailableView.search(text: query)
                 }
             }
@@ -380,6 +352,57 @@ struct SearchView: View {
                     }
                 } catch { if !Task.isCancelled { store.error = error.localizedDescription } }
             }
+    }
+}
+
+/// Bunte Kacheln zum Stöbern, solange nichts gesucht wird.
+private struct GenreTiles: View {
+    var body: some View {
+        Loader { try await Store.shared.call("getGenres").genres?.genre ?? [] } content: { genres in
+            if genres.isEmpty {
+                ContentUnavailableView("Musik suchen", systemImage: "magnifyingglass", description: Text("Interpreten, Alben und Titel auf deinem Server"))
+            } else {
+                // Die meistgenutzten zuerst.
+                let sorted = genres.sorted { ($0.songCount ?? 0) > ($1.songCount ?? 0) }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Nach Genre stöbern").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
+                            ForEach(sorted.indices, id: \.self) { i in
+                                NavigationLink(value: Route.genre(sorted[i].value)) { GenreTile(name: sorted[i].value, index: i) }.buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 20).padding(.vertical, 12)
+                }
+                .background(Color(.systemBackground))
+            }
+        }
+    }
+}
+
+private struct GenreTile: View {
+    /// Alle Farben tragen weiße, fette Schrift mit mindestens 3:1.
+    private static let colors: [UInt32] = [0xE0284F, 0xC96A00, 0xB51717, 0x087A9C, 0xC9308B, 0x23854A, 0x5C6475, 0x4457D6, 0x8A3FD1, 0x9A7400]
+    var name: String
+    var index: Int
+    @State private var album: Album?
+
+    var body: some View {
+        let hex = Self.colors[index % Self.colors.count]
+        let color = Color(red: Double(hex >> 16 & 255) / 255, green: Double(hex >> 8 & 255) / 255, blue: Double(hex & 255) / 255)
+        LinearGradient(colors: [color, color.mix(with: .black, by: 0.3)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            .frame(height: 112)
+            .overlay(alignment: .topTrailing) {
+                if let album {
+                    Cover(id: album.coverArt, radius: 8).frame(width: 84).rotationEffect(.degrees(14)).shadow(color: .black.opacity(0.4), radius: 8, y: 5).offset(x: 14, y: 12)
+                }
+            }
+            .overlay(alignment: .bottomLeading) {
+                Text(name).font(.headline).foregroundStyle(.white).lineLimit(2).shadow(color: .black.opacity(0.4), radius: 4, y: 1).padding(12)
+            }
+            .clipShape(.rect(cornerRadius: 12)).contentShape(.rect)
+            .task(id: name) { album = try? await Store.shared.albums("byGenre", size: 1, extra: [("genre", name)]).first }
     }
 }
 
@@ -457,13 +480,13 @@ struct DownloadsView: View {
         .searchable(text: $filter, prompt: "Downloads durchsuchen")
         .navigationTitle("Downloads")
         .toolbar {
-            Menu("Download-Optionen", systemImage: "ellipsis.circle") {
+            Menu("Download-Optionen", systemImage: "ellipsis") {
                 Button("Ganze Mediathek laden", systemImage: "square.and.arrow.down.on.square") {
                     Store.shared.perform { library = try await Store.shared.allSongs(refresh: true); confirmAll = true }
                 }
                 Button("Alle Downloads löschen", systemImage: "trash", role: .destructive) { confirmDelete = true }.disabled(all.isEmpty)
             }
-            .tint(.primary)
+            .labelStyle(RoundLabel()).tint(.primary)
         }
         .alert("Ganze Mediathek laden?", isPresented: $confirmAll) {
             Button("\(library.count) Titel laden") { downloads.add(library) }

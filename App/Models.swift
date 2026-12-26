@@ -13,6 +13,7 @@ struct Song: Codable, Identifiable, Hashable {
     var streamUrl: String?
 
     var isRadio: Bool { streamUrl != nil }
+    var isLossless: Bool { ["flac", "alac", "wav", "aiff", "aif", "ape", "wv"].contains(suffix?.lowercased() ?? "") }
 
     var qualityLabel: String {
         if isRadio { return "LIVE" }

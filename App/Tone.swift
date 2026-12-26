@@ -4,8 +4,8 @@ import SwiftUI
 struct Tone: Equatable, Sendable {
     /// Linear, nicht sRGB: Nur so lässt sich die Leuchtdichte für den Kontrast direkt rechnen.
     private(set) var red, green, blue: Double
-    /// Wie stark ein Coverhintergrund abdunkeln muss, damit weiße Schrift auch auf der hellsten Stelle trägt.
-    private(set) var dim: Double
+    /// Neun Farben aus dem Raster des Covers für den fließenden Player, linear und so dunkel, dass weiße Schrift trägt.
+    private(set) var mesh: [[Double]] = []
 
     static func luminance(_ r: Double, _ g: Double, _ b: Double) -> Double { 0.2126 * r + 0.7152 * g + 0.0722 * b }
 
@@ -27,11 +27,9 @@ struct Tone: Equatable, Sendable {
     /// Mittelt die Pixel des auffälligsten Farbtons statt des ganzen Bildes, sonst käme fast immer Grau heraus.
     init(pixels: [[Double]]) {
         var buckets = [Int: (weight: Double, sum: [Double])]()
-        var peak = 0.0
-        for p in pixels {
+        let linears = pixels.map { $0.map { $0 <= 0.04045 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) } }
+        for (p, linear) in zip(pixels, linears) {
             let high = p.max()!, low = p.min()!, range = high - low
-            let linear = p.map { $0 <= 0.04045 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
-            peak = max(peak, Self.luminance(linear[0], linear[1], linear[2]))
             var hue = -1
             if range > 0.12 {
                 let h = high == p[0] ? (p[1] - p[2]) / range : high == p[1] ? 2 + (p[2] - p[0]) / range : 4 + (p[0] - p[1]) / range
@@ -45,7 +43,17 @@ struct Tone: Equatable, Sendable {
         }
         let best = buckets.max { $0.value.weight < $1.value.weight }?.value ?? (weight: 1, sum: [0, 0, 0])
         (red, green, blue) = (best.sum[0] / best.weight, best.sum[1] / best.weight, best.sum[2] / best.weight)
-        dim = peak > 0.11 ? pow(0.11 / peak, 1 / 2.2) : 1
+        let side = Int(Double(pixels.count).squareRoot())
+        guard side >= 3, side * side == pixels.count else { return }
+        mesh = (0..<9).map { cell in
+            let rows = (cell / 3 * side / 3)..<((cell / 3 + 1) * side / 3), columns = (cell % 3 * side / 3)..<((cell % 3 + 1) * side / 3)
+            let hits = rows.flatMap { y in columns.map { linears[y * side + $0] } }
+            let mean = (0..<3).map { i in hits.reduce(0) { $0 + $1[i] } / Double(hits.count) }
+            let gray = Self.luminance(mean[0], mean[1], mean[2])
+            // Mitteln macht flau, deshalb etwas mehr Sättigung.
+            let vivid = mean.map { max(gray + ($0 - gray) * 1.35, 0) }, light = Self.luminance(vivid[0], vivid[1], vivid[2])
+            return vivid.map { light > 0.1 ? $0 * 0.1 / light : $0 }
+        }
     }
 
     /// Dunkel: Leuchtdichte höchstens 0,025, hell mindestens 0,80. Damit hält auch graue Nebenschrift dunkel 4,5:1.
@@ -68,20 +76,17 @@ struct Tone: Equatable, Sendable {
     }
 }
 
-/// Seitenhintergrund: Das Cover leuchtet von oben herein.
+/// Album- und Interpretenseiten nehmen die Farbe ihres Covers an.
 struct Ambience: View {
     var cover: String?
-    /// Album- und Interpretenseiten sind ganz eingefärbt, alle anderen nur oben.
-    var full = false
     @State private var tone: Tone?
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         ZStack {
-            Color(.systemGroupedBackground)
+            Color(.systemBackground)
             if let tone {
-                LinearGradient(colors: [tone.color, tone.color.opacity(full ? 0.55 : 0)], startPoint: .top, endPoint: full ? .bottom : .center)
-                    .id(cover).transition(.opacity)
+                tone.color.transition(.opacity)
             }
         }
         .ignoresSafeArea()
@@ -95,8 +100,7 @@ struct Ambience: View {
 }
 
 extension Font {
-    /// Breite Schnitte der Systemschrift geben Überschriften ihren Charakter. Bedienelemente bleiben normal.
-    static func display(_ style: TextStyle) -> Font { .system(style, weight: .bold).width(.expanded) }
+    static func display(_ style: TextStyle) -> Font { .system(style, weight: .bold) }
 }
 
 /// Kopf von Album- und Interpretenseite: randloses Cover, das in die Seitenfarbe ausläuft.
@@ -108,7 +112,7 @@ struct Hero<Below: View>: View {
     @Environment(\.horizontalSizeClass) private var width
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 4) {
             if width == .regular {
                 Cover(id: cover, large: true, symbol: symbol, radius: 20).frame(width: 340).shadow(radius: 24, y: 12).padding(.top, 110)
             } else {
@@ -118,7 +122,7 @@ struct Hero<Below: View>: View {
                     .overlay(alignment: .top) {
                         LinearGradient(colors: [Color(.systemBackground).opacity(0.65), .clear], startPoint: .top, endPoint: .bottom).frame(height: 150)
                     }
-                    .padding(.bottom, -44)
+                    .padding(.bottom, -58)
             }
             Text(title).font(.display(.title)).multilineTextAlignment(.center).minimumScaleFactor(0.7)
                 .padding(.horizontal).accessibilityAddTraits(.isHeader)
@@ -138,10 +142,31 @@ struct HeroPage: ViewModifier {
         content
             .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 300 } action: { _, new in passed = new }
             .ignoresSafeArea(.container, edges: .top)
-            .background(Ambience(cover: cover, full: true))
+            .background(Ambience(cover: cover))
             // Der Name steht groß auf der Seite und wandert erst beim Scrollen in die Leiste.
+            .scrollContentBackground(.hidden)
             .navigationTitle(passed ? title : "")
             .tint(.primary)
+    }
+}
+
+/// Überschrift der Startseiten neben einem runden Knopf, wie sie iOS selbst nicht anbietet.
+struct RootHeader<Trailing: View>: View {
+    var title: String
+    @ViewBuilder var trailing: Trailing
+    var body: some View {
+        HStack { Text(title).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader); Spacer(); trailing }
+            .padding(.horizontal, 20).padding(.top, 8)
+    }
+}
+
+extension View {
+    /// Ohne Navigationsleiste braucht die Uhrzeit einen weichen Schutz vor durchlaufendem Inhalt.
+    func rootPage() -> some View {
+        toolbar(.hidden, for: .navigationBar).overlay(alignment: .top) {
+            Rectangle().fill(.ultraThinMaterial).mask(LinearGradient(colors: [.black, .black, .clear], startPoint: .top, endPoint: .bottom))
+                .frame(height: 8).ignoresSafeArea(edges: .top).allowsHitTesting(false)
+        }
     }
 }
 
@@ -149,12 +174,14 @@ struct HeroPage: ViewModifier {
 struct Pill: ButtonStyle {
     var filled = true
     var wide = true
+    /// Auf eingefärbten Seiten in Schwarzweiß statt in der Akzentfarbe.
+    var plain = false
     func makeBody(configuration: Configuration) -> some View { Face(style: self, configuration: configuration) }
 
     private struct Face: View {
         var style: Pill
         var configuration: Configuration
-        @AppStorage("accent") private var accent = 4
+        @AppStorage("accent") private var accent = 3
         @AppStorage("accentHex") private var hex = "#22C5A8"
         @Environment(\.isEnabled) private var enabled
         @Environment(\.accessibilityReduceMotion) private var still
@@ -165,8 +192,8 @@ struct Pill: ButtonStyle {
                 .font(.headline).lineLimit(1).minimumScaleFactor(0.75)
                 .padding(.horizontal, style.wide ? 18 : 0)
                 .frame(maxWidth: style.wide ? .infinity : nil, minHeight: 50).frame(minWidth: 50)
-                .foregroundStyle(style.filled ? Theme.label(on: color) : .primary)
-                .background(style.filled ? AnyShapeStyle(color) : AnyShapeStyle(Color.primary.opacity(0.12)), in: .capsule)
+                .foregroundStyle(style.filled ? style.plain ? Color(.systemBackground) : Theme.label(on: color) : .primary)
+                .background(style.filled ? AnyShapeStyle(style.plain ? Color.primary : color) : AnyShapeStyle(Color.primary.opacity(0.16)), in: .capsule)
                 .contentShape(.capsule)
                 .opacity(enabled ? configuration.isPressed ? 0.75 : 1 : 0.4)
                 .scaleEffect(configuration.isPressed && !still ? 0.96 : 1)

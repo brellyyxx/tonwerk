@@ -27,20 +27,23 @@ final class FlowTests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [moved], timeout: 20), .completed, message)
     }
 
+    func open(_ tab: String) {
+        let button = app.buttons["tab.\(tab)"]
+        // Mit offener Tastatur ist die Leiste weg.
+        if !button.waitForExistence(timeout: 3) { app.swipeDown() }
+        waitFor(button)
+        button.tap()
+    }
+
     func openAlbum(_ name: String) {
-        app.tabBars.buttons["Mediathek"].tap()
-        app.staticTexts["Alben"].firstMatch.tap()
+        open("Mediathek")
+        app.buttons["Alben"].firstMatch.tap()
+        // Auch die Mediathek zeigt Alben, deshalb erst den Seitenwechsel abwarten.
+        waitFor(app.navigationBars["Alben"]); sleep(1)
         let tile = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
         waitFor(tile)
         tile.tap()
         waitFor(app.buttons["playAll"])
-    }
-
-    /// Zieht ein Sheet an seiner Kopfzeile auf die angegebene Bildschirmhöhe.
-    func drag(_ e: XCUIElement, to y: CGFloat) {
-        e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)))
-        sleep(1)
     }
 
     /// Wartet auf den Titelwechsel und liefert die letzte Position des alten Titels.
@@ -95,7 +98,7 @@ final class FlowTests: XCTestCase {
             app.navigationBars.buttons.firstMatch.tap()
             app.navigationBars.buttons.firstMatch.tap()
         }
-        app.tabBars.buttons["Einstellungen"].tap()
+        open("Einstellungen")
         for (i, page) in ["Server & Mediathek", "Wiedergabe & Audio", "Darstellung", "Songtexte", "Scrobbeln & Statistik", "Downloads & Speicher"].enumerated() {
             let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", page)).firstMatch
             waitFor(row)
@@ -151,7 +154,7 @@ final class FlowTests: XCTestCase {
         XCTAssertEqual(rows.count, 3)
         for _ in 1...3 { app.navigationBars.buttons.firstMatch.tap(); sleep(1) }
 
-        app.staticTexts["Titel"].firstMatch.tap()
+        app.buttons["Titel"].firstMatch.tap()
         waitFor(rows.firstMatch); shot("32-titel")
         func choose(_ option: String) {
             app.buttons["Sortieren"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
@@ -179,6 +182,7 @@ final class FlowTests: XCTestCase {
             openAlbum(i == 1 ? "Klangfarben" : "Klares Wasser"); sleep(2); shot("5\(i)-album")
             for _ in 1...2 { app.navigationBars.buttons.firstMatch.tap(); sleep(1) }
             shot("6\(i)-mediathek")
+            open("Suche"); sleep(3); shot("8\(i)-suche")
             app.buttons["miniPlayer"].tap(); sleep(2); shot("7\(i)-player")
             app.buttons["Player schließen"].tap(); sleep(1)
         }
@@ -189,7 +193,7 @@ final class FlowTests: XCTestCase {
         continueAfterFailure = false
         app.launchArguments = ["-offlineMode", "NO"]
         app.launch()
-        app.tabBars.buttons["Einstellungen"].tap()
+        open("Einstellungen")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Downtify'")).firstMatch.tap()
         let address = app.textFields["downtifyAddress"]
         waitFor(address)
@@ -205,7 +209,7 @@ final class FlowTests: XCTestCase {
         if later.waitForExistence(timeout: 5) { later.tap() }
         waitFor(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Verbunden'")).firstMatch); shot("20-downtify")
 
-        app.tabBars.buttons["Suche"].tap()
+        open("Suche")
         app.buttons["Downtify"].firstMatch.tap(); sleep(1); shot("21-leer")
         app.searchFields.firstMatch.tap(); app.searchFields.firstMatch.typeText("https://www.deezer.com/album/302127")
         XCTAssertTrue(app.buttons["Alle 14 Titel laden"].waitForExistence(timeout: 60), "Album-Link wird nicht aufgelöst"); shot("28-link")
@@ -236,7 +240,7 @@ final class FlowTests: XCTestCase {
         shot("24-warteschlange")
         try XCTSkipUnless(done, "YouTube-Download auf dem CI-Rechner nicht möglich")
         // Der Titel muss danach in Navidrome auftauchen.
-        app.buttons["Mediathek"].firstMatch.tap()
+        app.segmentedControls.buttons["Mediathek"].tap()
         sleep(10)
         app.searchFields.firstMatch.tap(); app.searchFields.firstMatch.typeText("Monkeys")
         waitFor(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Monkeys Spinning'")).firstMatch, 30); shot("25-mediathek")
@@ -268,15 +272,9 @@ final class FlowTests: XCTestCase {
 
         app.buttons["Songtext"].tap()
         waitFor(app.buttons["activeLyric"]); sleep(1); shot("04-songtext")
-        let title = app.descendants(matching: .any)["lyricsTitle"].firstMatch
-        let top = title.frame.minY
-        drag(title, to: 0.1); shot("09-songtext-gross")
-        XCTAssertLessThan(title.frame.minY, top - 100, "Songtext lässt sich nicht groß ziehen")
-        for _ in 1...3 where title.exists { drag(title, to: 0.98) }
-        waitFor(app.buttons["Warteschlange"])
         app.buttons["Warteschlange"].tap()
-        waitFor(app.navigationBars["Warteschlange"]); sleep(1); shot("05-warteschlange")
-        app.buttons["Schließen"].tap()
+        waitFor(app.staticTexts["Als Nächstes"]); sleep(1); shot("05-warteschlange")
+        app.buttons["Warteschlange"].tap(); sleep(1)
 
         // Titelende: der nächste Titel startet von selbst.
         let first = app.staticTexts["nowTitle"].label
@@ -307,15 +305,16 @@ final class FlowTests: XCTestCase {
         app.navigationBars.buttons.firstMatch.tap()
 
         // Offline aus dem Download spielen
-        app.switches["Offline-Modus"].switches.firstMatch.tap()
-        app.swipeUp()
-        app.staticTexts["Downloads"].firstMatch.tap()
+        app.buttons["Mediathek-Optionen"].firstMatch.tap()
+        waitFor(app.buttons["Offline-Modus"].firstMatch); sleep(1)
+        app.buttons["Offline-Modus"].firstMatch.tap(); sleep(1)
+        app.buttons["Downloads"].firstMatch.tap()
         waitFor(app.buttons["playAll"]); shot("06-downloads")
         app.buttons["playAll"].tap()
         app.buttons["miniPlayer"].tap()
         assertAdvances("Download spielt offline nicht")
         app.swipeDown(velocity: .fast)
-        app.tabBars.buttons["Einstellungen"].tap(); sleep(1); shot("07-einstellungen")
+        open("Einstellungen"); sleep(1); shot("07-einstellungen")
         XCTAssertFalse(app.alerts.firstMatch.exists)
     }
 }

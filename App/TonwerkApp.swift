@@ -16,7 +16,7 @@ enum Theme {
     /// Für den Player, der seine eigene Tönung setzt.
     static var current: Color {
         let d = UserDefaults.standard
-        return color(d.object(forKey: "accent") as? Int ?? 4, d.string(forKey: "accentHex") ?? "")
+        return color(d.object(forKey: "accent") as? Int ?? 3, d.string(forKey: "accentHex") ?? "")
     }
     /// Weiß, solange es mindestens 3:1 erreicht, sonst Schwarz.
     static func label(on color: Color) -> Color {
@@ -41,15 +41,25 @@ extension Color {
 struct TonwerkApp: App {
     @UIApplicationDelegateAdaptor private var delegate: AppDelegate
     @Environment(\.scenePhase) private var phase
-    @AppStorage("accent") private var accent = 4
+    @AppStorage("accent") private var accent = 3
     @AppStorage("accentHex") private var hex = "#22C5A8"
     @AppStorage("appearance") private var appearance = 2
     @State private var store = Store.shared
 
     init() {
+        // Runder Zurück-Knopf wie die übrigen Glasknöpfe. So bleibt anders als bei einem eigenen Knopf das Zurückwischen erhalten.
+        let size = CGSize(width: 36, height: 36)
+        let back = UIGraphicsImageRenderer(size: size).image { c in
+            UIColor.black.withAlphaComponent(0.16).setFill()
+            c.cgContext.fillEllipse(in: CGRect(origin: .zero, size: size))
+            let arrow = UIImage(systemName: "chevron.backward", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold))!
+            arrow.draw(at: CGPoint(x: (size.width - arrow.size.width) / 2 - 1, y: (size.height - arrow.size.height) / 2))
+        }.withRenderingMode(.alwaysTemplate)
+        let normal = UINavigationBarAppearance(), edge = UINavigationBarAppearance()
+        edge.configureWithTransparentBackground()
+        for a in [normal, edge] { a.setBackIndicatorImage(back, transitionMaskImage: back) }
         let bar = UINavigationBar.appearance()
-        let large = UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: .systemFont(ofSize: 30, weight: .bold, width: .expanded), maximumPointSize: 44)
-        bar.largeTitleTextAttributes = [.font: large]
+        (bar.standardAppearance, bar.scrollEdgeAppearance) = (normal, edge)
     }
 
     var body: some Scene {
@@ -60,7 +70,10 @@ struct TonwerkApp: App {
             .tint(Theme.color(accent, hex))
             .preferredColorScheme(appearance == 0 ? nil : appearance == 1 ? .light : .dark)
         }
-        .onChange(of: phase) { if phase == .background { Player.shared.save() } }
+        .onChange(of: phase, initial: true) {
+            if phase == .background { Player.shared.save() }
+            Tilt.shared.run(phase == .active && !UIAccessibility.isReduceMotionEnabled)
+        }
     }
 }
 
@@ -125,13 +138,31 @@ struct LoginView: View {
 struct RootView: View {
     @State private var store = Store.shared
     @State private var player = Player.shared
+    @State private var tab = AppTab.home
+    @State private var pops: [AppTab: Int] = [:]
 
     var body: some View {
-        TabView {
-            Tab("Start", systemImage: "house.fill") { Page { HomeView() } }
-            Tab("Suche", systemImage: "magnifyingglass") { Page { SearchView() } }
-            Tab("Mediathek", systemImage: "music.note.list") { Page { LibraryView() } }
-            Tab("Einstellungen", systemImage: "gearshape.fill") { Page { SettingsView() } }
+        TabView(selection: $tab) {
+            ForEach(AppTab.allCases, id: \.self) { item in
+                Tab(item.rawValue, systemImage: item.symbol, value: item) {
+                    Page(pops: pops[item, default: 0]) {
+                        switch item {
+                        case .home: HomeView()
+                        case .library: LibraryView()
+                        case .settings: SettingsView()
+                        case .search: SearchView()
+                        }
+                    }
+                }
+            }
+        }
+        .overlay(alignment: .bottom) {
+            LinearGradient(colors: [.clear, Color(.systemBackground).opacity(0.8)], startPoint: .top, endPoint: .bottom)
+                .frame(height: player.barHeight + 30).ignoresSafeArea().allowsHitTesting(false)
+        }
+        .overlay(alignment: .bottom) {
+            GlassBar(tab: $tab) { pops[tab, default: 0] += 1 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { player.barHeight = $0 }
         }
         .fullScreenCover(isPresented: $player.isExpanded) { NowPlayingView() }
         .sheet(item: Binding { player.isExpanded ? nil : store.addToPlaylist } set: { store.addToPlaylist = $0 }) { AddToPlaylistView(songs: $0.songs) }
@@ -145,11 +176,13 @@ enum Route: Hashable {
     case downtify(String), settings(SettingsPage), equalizer, homeEditor, stats
 }
 
-/// Navigation mit Mini-Player über der Tab-Leiste.
 struct Page<Content: View>: View {
+    /// Zählt hoch, wenn der Stapel an den Anfang zurück soll.
+    var pops: Int
     @ViewBuilder var content: Content
+    @State private var path: [Route] = []
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             content.modifier(BarSpace()).navigationDestination(for: Route.self) { route in
                 Group { switch route {
                 case .album(let id): AlbumView(id: id)
@@ -172,74 +205,26 @@ struct Page<Content: View>: View {
                 case .homeEditor: HomeEditor().navigationTitle("Startseite").navigationBarTitleDisplayMode(.inline)
                 case .stats: StatsView()
                 } }
+                // Nur der Pfeil, ohne den Namen der vorigen Seite.
+                .toolbarRole(.editor)
                 .modifier(BarSpace())
             }
         }
         // Leisten bleiben einfarbig, die Akzentfarbe gehört dem Inhalt. BarSpace setzt sie dort wieder.
         .tint(.primary)
-        .overlay(alignment: .bottom) {
-            MiniPlayer().onGeometryChange(for: CGFloat.self) { $0.size.height } action: { Player.shared.barHeight = $0 }
-        }
+        .onChange(of: pops) { path = [] }
     }
 }
 
 /// Ein safeAreaInset am NavigationStack erreicht nur die erste Seite, deshalb hält jede Seite selbst Platz frei.
 private struct BarSpace: ViewModifier {
     @State private var player = Player.shared
-    @AppStorage("accent") private var accent = 4
+    @AppStorage("accent") private var accent = 3
     @AppStorage("accentHex") private var hex = "#22C5A8"
     func body(content: Content) -> some View {
         content.safeAreaPadding(.bottom, player.barHeight)
-            .scrollContentBackground(.hidden)
-            // Was gerade läuft, beleuchtet jede Seite, die kein eigenes Cover hat.
-            .background(Ambience(cover: player.song?.coverArt))
+            // Die eigene Glasleiste ersetzt die des Systems.
+            .toolbarVisibility(.hidden, for: .tabBar)
             .tint(Theme.color(accent, hex))
-    }
-}
-
-struct MiniPlayer: View {
-    @State private var player = Player.shared
-    @State private var preview = Preview.shared
-    var body: some View {
-        // Der Stapel bleibt auch leer bestehen und meldet dann die Höhe 0.
-        VStack(spacing: 0) {
-            if let song = preview.song { bar { PreviewBar(song: song) } } else if let song = player.song { bar { main(song) } }
-        }
-    }
-
-    private func bar(@ViewBuilder _ content: () -> some View) -> some View {
-        content()
-            .padding(8)
-            .background(.regularMaterial, in: .rect(cornerRadius: 20))
-            .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(.primary.opacity(0.12), lineWidth: 0.5) }
-            .shadow(color: .black.opacity(0.25), radius: 14, y: 6)
-            .padding(.horizontal, 10)
-            .padding(.bottom, 6)
-    }
-
-    private func main(_ song: Song) -> some View {
-        HStack(spacing: 12) {
-            Button { player.isExpanded = true } label: {
-                HStack(spacing: 12) {
-                    Cover(id: song.coverArt, symbol: song.isRadio ? "antenna.radiowaves.left.and.right" : "music.note", radius: 12).frame(width: 46)
-                    VStack(alignment: .leading) {
-                        Text(song.title).font(.subheadline.weight(.semibold))
-                        Text(song.artist ?? "").font(.footnote).foregroundStyle(.secondary)
-                    }
-                    .lineLimit(1)
-                    Spacer(minLength: 0)
-                }
-                .contentShape(.rect)
-            }
-            .accessibilityIdentifier("miniPlayer")
-            .accessibilityHint("Öffnet den Player")
-            Button { player.toggle() } label: {
-                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.title3).frame(width: 44, height: 44)
-            }
-            .accessibilityLabel(player.isPlaying ? "Pause" : "Abspielen")
-            Button { player.skip() } label: { Image(systemName: "forward.fill").frame(width: 44, height: 44).contentShape(.rect) }
-                .accessibilityLabel("Nächster Titel")
-        }
-        .buttonStyle(.plain)
     }
 }

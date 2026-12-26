@@ -40,7 +40,7 @@ enum SettingsPage: String, CaseIterable {
 }
 
 struct SettingsView: View {
-    @AppStorage("accent") private var choice = 4
+    @AppStorage("accent") private var choice = 3
     @AppStorage("accentHex") private var hex = "#22C5A8"
     var body: some View {
         let accent = Theme.color(choice, hex)
@@ -172,11 +172,11 @@ private struct AudioSettings: View {
 
 private struct LookSettings: View {
     @AppStorage("appearance") private var appearance = 2
-    @AppStorage("accent") private var accent = 4
+    @AppStorage("accent") private var accent = 3
     @AppStorage("accentHex") private var hex = "#22C5A8"
     @AppStorage("filledCover") private var filled = false
-    @AppStorage("showStars") private var showStars = true
-    @AppStorage("showBadge") private var showBadge = false
+    @AppStorage("showStars") private var showStars = false
+    @AppStorage("showBadge") private var showBadge = true
     @AppStorage("keepAwake") private var keepAwake = false
     @AppStorage("compactGrid") private var compact = false
 
@@ -256,7 +256,7 @@ private struct StorageSettings: View {
                 NavigationLink(value: Route.downloads) { LabeledContent("Geladene Musik", value: "\(downloads.songs.count) Titel") }
                 QualityPicker("Qualität", key: "downloadQuality")
                 Toggle("Nur im WLAN", isOn: $wifiOnly)
-                Toggle(isOn: $autoFavorites) { Text("Favoriten automatisch laden"); Text("Lädt jeden Titel, den du mit dem Herz markierst") }
+                Toggle(isOn: $autoFavorites) { Text("Favoriten automatisch laden"); Text("Lädt jeden Titel, den du als Favorit markierst") }
             }
             Section {
                 LabeledContent("Musik", value: sizes[0].formatted(.byteCount(style: .file)))

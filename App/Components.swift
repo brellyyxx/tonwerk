@@ -59,31 +59,21 @@ struct Stars: View {
     }
 }
 
-struct Heart: View {
-    var id: String
-    var server: String?
-    var param = "id"
-    var song: Song?
-    @State private var store = Store.shared
-    var body: some View {
-        let on = store.isStarred(id, server)
-        Button { store.setStar(!on, id, param: param, song: song) } label: {
-            Image(systemName: on ? "heart.fill" : "heart").font(.title3).frame(width: 44, height: 44).contentShape(.rect)
-        }
-        .foregroundStyle(.tint)
-        .accessibilityLabel(on ? "Aus Favoriten entfernen" : "Zu Favoriten hinzufügen")
-    }
-}
-
 struct DownloadButton: View {
     var songs: [Song]
+    /// Als runder Knopf in der Navigationsleiste.
+    var round = false
     @State private var downloads = Downloads.shared
     var body: some View {
         let missing = songs.filter { !downloads.has($0.id) }
         let waiting = missing.contains { downloads.isPending($0.id) }
         Button { missing.isEmpty ? downloads.remove(songs.map(\.id)) : downloads.add(songs) } label: {
-            Image(systemName: missing.isEmpty ? "checkmark.circle.fill" : waiting ? "arrow.down.circle.dotted" : "arrow.down.circle")
-                .font(.title3).frame(width: 44, height: 44).contentShape(.rect)
+            if round {
+                Label("Herunterladen", systemImage: missing.isEmpty ? "checkmark" : waiting ? "ellipsis" : "arrow.down").labelStyle(RoundLabel())
+            } else {
+                Image(systemName: missing.isEmpty ? "checkmark.circle.fill" : waiting ? "arrow.down.circle.dotted" : "arrow.down.circle")
+                    .font(.title3).frame(width: 44, height: 44).contentShape(.rect)
+            }
         }
         .foregroundStyle(.tint)
         .disabled(songs.isEmpty || waiting)
@@ -93,17 +83,16 @@ struct DownloadButton: View {
 
 struct PlayButtons: View {
     var songs: [Song]
-    /// Zufall nur als Symbol, wenn daneben noch andere Knöpfe stehen.
-    var compact = false
+    var plain = false
     var body: some View {
         let playable = Store.shared.isOffline ? songs.filter { Downloads.shared.has($0.id) } : songs
         HStack(spacing: 10) {
             Button { Player.shared.play(playable) } label: { PillLabel("Abspielen", "play.fill") }
-                .buttonStyle(Pill()).accessibilityIdentifier("playAll")
+                .buttonStyle(Pill(plain: plain)).accessibilityIdentifier("playAll")
             Button { Player.shared.play(playable, shuffle: true) } label: {
-                if compact { Image(systemName: "shuffle").accessibilityLabel("Zufall") } else { PillLabel("Zufall", "shuffle") }
+                PillLabel("Zufall", "shuffle")
             }
-            .buttonStyle(Pill(filled: false, wide: !compact))
+            .buttonStyle(Pill(filled: false))
         }
         .disabled(playable.isEmpty)
     }
@@ -123,7 +112,7 @@ struct SongMenu: View {
         Button("Als Nächstes", systemImage: "text.line.first.and.arrowtriangle.forward") { Player.shared.playNext([song]) }
         Button("Ans Ende der Warteschlange", systemImage: "text.append") { Player.shared.enqueue([song]) }
         Button("Zu Playlist hinzufügen", systemImage: "text.badge.plus") { store.addToPlaylist = SongBatch(songs: [song]) }
-        Button(starred ? "Kein Favorit mehr" : "Favorit", systemImage: starred ? "heart.slash" : "heart") { store.setStar(!starred, song.id, song: song) }
+        Button(starred ? "Kein Favorit mehr" : "Favorit", systemImage: starred ? "star.slash" : "star") { store.setStar(!starred, song.id, song: song) }
         Menu("Bewerten", systemImage: "star") {
             ForEach((0...5).reversed(), id: \.self) { n in
                 Button(n == 0 ? "Keine Bewertung" : String(repeating: "★", count: n)) { store.setRating(n, song.id) }
@@ -141,6 +130,8 @@ struct SongRow: View {
     var songs: [Song]
     var index: Int
     var numbered = false
+    /// Auf Albumseiten steht der Interpret nur dabei, wenn er abweicht.
+    var owner: String?
     @State private var store = Store.shared
     @State private var downloads = Downloads.shared
     @State private var player = Player.shared
@@ -164,8 +155,8 @@ struct SongRow: View {
                         }
                     }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(song.title).fontWeight(active ? .bold : .medium).foregroundStyle(active ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
-                        Text(song.artist ?? "").font(.footnote).foregroundStyle(.secondary)
+                        Text(song.title).fontWeight(active ? .semibold : .regular).foregroundStyle(active ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                        if owner == nil || song.artist != owner { Text(song.artist ?? "").font(.footnote).foregroundStyle(.secondary) }
                     }
                     .lineLimit(1)
                     Spacer(minLength: 4)
@@ -175,8 +166,9 @@ struct SongRow: View {
                         Label("\(rating)", systemImage: "star.fill").labelStyle(.titleAndIcon).font(.caption).foregroundStyle(.tint)
                             .accessibilityLabel("\(rating) Sterne")
                     }
-                    Text(time(Double(song.duration ?? 0))).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    if !numbered { Text(time(Double(song.duration ?? 0))).font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
                 }
+                .frame(minHeight: numbered ? 36 : nil)
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -220,10 +212,10 @@ struct Tile: View {
     var symbol = "music.note"
     var round = false
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Cover(id: cover, symbol: symbol, radius: round ? 200 : 14)
-            Text(title).font(.subheadline.weight(.semibold)).padding(.top, 3)
-            Text(subtitle ?? " ").font(.footnote).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 1) {
+            Cover(id: cover, symbol: symbol, radius: round ? 200 : 10)
+            Text(title).font(.subheadline).padding(.top, 3)
+            Text(subtitle ?? " ").font(.subheadline).foregroundStyle(.secondary)
         }
         .lineLimit(1)
         .contentShape(.rect)
@@ -242,7 +234,7 @@ struct AlbumGrid: View {
                     .id(album.id)
             }
         }
-        .padding(.horizontal)
+        .padding(.horizontal, 20)
     }
 }
 

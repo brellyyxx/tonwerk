@@ -40,7 +40,7 @@ struct PlaylistsView: View {
                 Button("Playlist", systemImage: "music.note.list") { name = ""; naming = true }
                 Button("Intelligente Playlist", systemImage: "wand.and.stars") { newSmart = SmartPlaylist() }
             }
-            .tint(.primary)
+            .labelStyle(RoundLabel()).tint(.primary)
         }
         .alert("Neue Playlist", isPresented: $naming) {
             TextField("Name", text: $name)
@@ -78,7 +78,7 @@ struct PlaylistView: View {
         }
         .id(reload)
         .navigationTitle(playlist.name)
-        .toolbar { Button("Playlist löschen", systemImage: "trash") { confirm = true }.tint(.primary) }
+        .toolbar { Button("Playlist löschen", systemImage: "trash") { confirm = true }.labelStyle(RoundLabel()).tint(.primary) }
         .alert("„\(playlist.name)“ löschen?", isPresented: $confirm) {
             Button("Löschen", role: .destructive) {
                 store.perform { try await store.call("deletePlaylist", [("id", playlist.id)]); dismiss() }
@@ -135,7 +135,7 @@ struct SmartPlaylistView: View {
                 .listStyle(.plain)
                 .overlay { if songs.isEmpty { ContentUnavailableView("Keine Treffer", systemImage: "wand.and.stars", description: Text("Kein Titel erfüllt die Regeln.")) } }
                 .toolbar {
-                    Menu("Playlist-Optionen", systemImage: "ellipsis.circle") {
+                    Menu("Playlist-Optionen", systemImage: "ellipsis") {
                         Button("Regeln bearbeiten", systemImage: "slider.horizontal.3") { editing = playlist }
                         Button("Auf dem Server speichern", systemImage: "square.and.arrow.up") {
                             store.perform {
@@ -145,7 +145,7 @@ struct SmartPlaylistView: View {
                         }
                         .disabled(songs.isEmpty)
                     }
-                    .tint(.primary)
+                    .labelStyle(RoundLabel()).tint(.primary)
                 }
             }
             .id([playlist.name, "\(playlist.matchAll)", "\(playlist.rules.hashValue)", playlist.sort.rawValue, "\(playlist.limit ?? -1)"])
