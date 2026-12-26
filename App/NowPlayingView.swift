@@ -137,7 +137,7 @@ struct NowPlayingView: View {
                         }
                 )
                 .accessibilityAction(.escape) { dismiss() }
-                .presentationBackground(.clear)
+                .presentationBackground(.clear).preferredColorScheme(.dark)
                 .onAppear { UIApplication.shared.isIdleTimerDisabled = keepAwake }
                 .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
                 .sheet(isPresented: $showQueue) { QueueView() }

@@ -54,7 +54,7 @@ struct HomeView: View {
         .background(Ambience(cover: front ?? Player.shared.song?.coverArt))
         .navigationTitle("Start")
         .toolbar {
-            Button("Start anpassen", systemImage: "slider.horizontal.3") { editing = true }
+            Button("Start anpassen", systemImage: "slider.horizontal.3") { editing = true }.tint(.primary)
         }
         .sheet(isPresented: $editing) {
             NavigationStack {

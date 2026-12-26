@@ -197,7 +197,11 @@ struct SongRow: View {
 
     /// Bewegt sich nur, solange wirklich etwas läuft.
     private var bars: some View {
-        Image(systemName: "waveform").symbolEffect(.variableColor.iterative, options: .repeating, isActive: player.isPlaying && !still)
+        // Schrittweise statt als Daueranimation, das hält Bildschirm und Akku ruhig.
+        TimelineView(.periodic(from: .now, by: 0.4)) { context in
+            let step = Int(context.date.timeIntervalSinceReferenceDate / 0.4) % 4
+            Image(systemName: "waveform", variableValue: player.isPlaying && !still ? 0.25 + Double(step) * 0.25 : 1)
+        }
     }
 }
 

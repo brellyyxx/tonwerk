@@ -91,7 +91,7 @@ struct AlbumView: View {
                             // NavigationLink in Listen reagiert sonst auf die ganze Zeile.
                             NavigationLink(value: Route.artist(artist)) { Text(album.artist ?? "").font(.title3.weight(.medium)) }.buttonStyle(.borderless).fixedSize()
                         } else { Text(album.artist ?? "").font(.title3.weight(.medium)) }
-                        Text([album.year.map(String.init), album.genre, "\(songs.count) Titel", album.duration.map { "\($0 / 60) Min." }]
+                        Text([album.year.map(String.init), album.genre, "\(songs.count) Titel", album.duration.map { "\(max($0 / 60, 1)) Min." }]
                             .compactMap { $0 }.joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary)
                         Stars(id: album.id, server: album.userRating)
                         HStack(spacing: 10) {
@@ -119,6 +119,7 @@ struct AlbumView: View {
                         Button("Ans Ende der Warteschlange", systemImage: "text.append") { Player.shared.enqueue(songs) }
                         Button("Zu Playlist hinzufügen", systemImage: "text.badge.plus") { store.addToPlaylist = SongBatch(songs: songs) }
                     }
+                    .tint(.primary)
                 }
             }
         }
@@ -261,7 +262,7 @@ struct SortedSongs<Content: View>: View {
                     Text(sort.orders.down).tag(true)
                 }
             }
-            .pickerStyle(.inline)
+            .pickerStyle(.inline).tint(.primary)
         }
     }
 }
@@ -462,6 +463,7 @@ struct DownloadsView: View {
                 }
                 Button("Alle Downloads löschen", systemImage: "trash", role: .destructive) { confirmDelete = true }.disabled(all.isEmpty)
             }
+            .tint(.primary)
         }
         .alert("Ganze Mediathek laden?", isPresented: $confirmAll) {
             Button("\(library.count) Titel laden") { downloads.add(library) }

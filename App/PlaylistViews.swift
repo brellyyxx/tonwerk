@@ -40,6 +40,7 @@ struct PlaylistsView: View {
                 Button("Playlist", systemImage: "music.note.list") { name = ""; naming = true }
                 Button("Intelligente Playlist", systemImage: "wand.and.stars") { newSmart = SmartPlaylist() }
             }
+            .tint(.primary)
         }
         .alert("Neue Playlist", isPresented: $naming) {
             TextField("Name", text: $name)
@@ -77,7 +78,7 @@ struct PlaylistView: View {
         }
         .id(reload)
         .navigationTitle(playlist.name)
-        .toolbar { Button("Playlist löschen", systemImage: "trash") { confirm = true } }
+        .toolbar { Button("Playlist löschen", systemImage: "trash") { confirm = true }.tint(.primary) }
         .alert("„\(playlist.name)“ löschen?", isPresented: $confirm) {
             Button("Löschen", role: .destructive) {
                 store.perform { try await store.call("deletePlaylist", [("id", playlist.id)]); dismiss() }
@@ -144,6 +145,7 @@ struct SmartPlaylistView: View {
                         }
                         .disabled(songs.isEmpty)
                     }
+                    .tint(.primary)
                 }
             }
             .id([playlist.name, "\(playlist.matchAll)", "\(playlist.rules.hashValue)", playlist.sort.rawValue, "\(playlist.limit ?? -1)"])

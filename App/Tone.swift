@@ -132,19 +132,15 @@ struct Hero<Below: View>: View {
 struct HeroPage: ViewModifier {
     var cover: String?
     var title: String
-    @State private var depth = 0
+    @State private var passed = false
 
     func body(content: Content) -> some View {
         content
-            .onScrollGeometryChange(for: Int.self) { g in
-                let y = g.contentOffset.y + g.contentInsets.top
-                return y > 300 ? 2 : y > 30 ? 1 : 0
-            } action: { _, new in depth = new }
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 300 } action: { _, new in passed = new }
             .ignoresSafeArea(.container, edges: .top)
             .background(Ambience(cover: cover, full: true))
             // Der Name steht groß auf der Seite und wandert erst beim Scrollen in die Leiste.
-            .navigationTitle(depth == 2 ? title : "")
-            .toolbarBackgroundVisibility(depth > 0 ? .visible : .hidden, for: .navigationBar)
+            .navigationTitle(passed ? title : "")
             .tint(.primary)
     }
 }

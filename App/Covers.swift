@@ -44,13 +44,14 @@ struct Cover: View {
     @State private var image: UIImage?
 
     var body: some View {
-        Color(.secondarySystemFill)
+        // Ohne Cover in der Akzentfarbe statt Grau.
+        Rectangle().fill(.tint.opacity(0.22)).background(Color(.secondarySystemBackground))
             .aspectRatio(1, contentMode: .fit)
             .overlay {
                 if let image {
                     Image(uiImage: image).resizable().scaledToFill()
                 } else {
-                    Image(systemName: symbol).font(.title2).foregroundStyle(.secondary)
+                    Image(systemName: symbol).font(large ? .system(size: 64, weight: .semibold) : .title2).foregroundStyle(.tint)
                 }
             }
             .clipShape(.rect(cornerRadius: radius))
