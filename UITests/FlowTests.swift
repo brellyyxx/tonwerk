@@ -109,7 +109,7 @@ final class FlowTests: XCTestCase {
             shot("1\(i)-seite")
             if page == "Scrobbeln & Statistik" {
                 app.buttons["Hörstatistik"].tap()
-                waitFor(app.staticTexts["Top-Interpreten"]); sleep(1); shot("16-statistik")
+                waitFor(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Hörzeit, '")).firstMatch); sleep(1); shot("16-statistik")
                 app.navigationBars.buttons.firstMatch.tap()
             }
             app.navigationBars.buttons.firstMatch.tap()

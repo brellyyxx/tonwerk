@@ -2,7 +2,7 @@ name: IPA
 on:
   push: { branches: [main] }
   workflow_dispatch:
-permissions: { contents: read }
+permissions: { contents: write }
 jobs:
   ipa:
     runs-on: macos-15
@@ -30,21 +30,22 @@ jobs:
         run: |
           set -o pipefail
           xcrun simctl list runtimes | grep iOS
-          # Hängt die App, zeigen Stichproben des Prozesses die Stelle.
-          mkdir -p shots
-          (while sleep 3; do p=$(pgrep -x Tonwerk | head -1) || continue
-            sample "$p" 1 -file "shots/sample-$(date +%s).txt" >/dev/null 2>&1; done) &
           id=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key|test("iOS-18")) | .value[] | select(.name|test("^iPhone 16"))][0].udid')
           xcodebuild test -project Tonwerk.xcodeproj -scheme Tonwerk -destination "id=$id" -derivedDataPath build-test \
             -resultBundlePath result.xcresult -quiet CODE_SIGN_IDENTITY=-
       - name: Screenshots
         if: always()
         run: |
-          sleep 15
           xcrun xcresulttool export attachments --path result.xcresult --output-path shots || true
-          cp ~/Library/Logs/DiagnosticReports/Tonwerk* shots/ || true
-          xcrun simctl spawn booted log show --last 10m --predicate 'process == "Tonwerk" AND messageType >= 16' > shots/app.log || true
           cp "$RUNNER_TEMP/navi/log.txt" shots/server.log || true
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shots, path: shots }
+      # Nur nach bestandenen Tests: IPA als Release, direkt ladbar ohne Zip.
+      - name: Release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          v=$(plutil -extract CFBundleShortVersionString raw build/Payload/Tonwerk.app/Info.plist)
+          cp Tonwerk-unsigned.ipa "Tonwerk-$v.ipa"
+          gh release create "v$v-${{ github.run_number }}" "Tonwerk-$v.ipa" --target "$GITHUB_SHA" --latest \
+            --title "Tonwerk $v (Build ${{ github.run_number }})" --notes "Unsignierte IPA für iOS 18 und neuer."
