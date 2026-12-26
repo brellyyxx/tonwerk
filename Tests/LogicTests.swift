@@ -32,6 +32,30 @@ final class LogicTests: XCTestCase {
         XCTAssertNil(Quality.k192.transcodeRate(for: song("a", suffix: "mp3", bitRate: 128)))
     }
 
+    /// Pegeländerung in dB, die ein Sinuston durch den Equalizer erfährt.
+    func level(_ frequency: Double, _ gains: [Double]) -> Double {
+        let eq = EQProcessor()
+        eq.prepare(sampleRate: 44100, channels: 1)
+        eq.set(gains: gains)
+        var samples = (0..<44100).map { Float(sin(2 * .pi * frequency * Double($0) / 44100) * 0.5) }
+        eq.process(&samples, frames: samples.count, stride: 1, channel: 0)
+        return 20 * log10(Double(samples[22050...].map(abs).max()!) / 0.5)
+    }
+
+    func testEqualizer() {
+        let flat = Array(repeating: 0.0, count: 10)
+        XCTAssertEqual(level(1000, flat), 0, accuracy: 0.05)
+        var cut = flat
+        cut[5] = -12
+        XCTAssertEqual(level(1000, cut), -12, accuracy: 0.3)
+        XCTAssertEqual(level(62, cut), 0, accuracy: 0.3)
+        // Anhebung: Zielband bleibt auf Vollpegel, der Rest sinkt entsprechend.
+        var boost = flat
+        boost[5] = 12
+        XCTAssertEqual(level(1000, boost), 0, accuracy: 0.3)
+        XCTAssertEqual(level(62, boost), -12, accuracy: 0.3)
+    }
+
     func testLinksAndErrors() throws {
         let api = try API(address: " http://host:4533/music/ ", user: "a+b", password: "geheim")
         let link = api.link("search3", [("query", "AC/DC & c++")]).absoluteString

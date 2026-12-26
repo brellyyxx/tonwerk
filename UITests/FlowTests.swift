@@ -36,6 +36,57 @@ final class FlowTests: XCTestCase {
         waitFor(app.buttons["playAll"])
     }
 
+    /// Wartet auf den Titelwechsel und liefert die letzte Position des alten Titels.
+    func positionAtChange() -> Int {
+        let title = app.staticTexts["nowTitle"].label, limit = Date.now.addingTimeInterval(45)
+        var last = 0
+        while Date.now < limit {
+            let now = elapsed()
+            if app.staticTexts["nowTitle"].label != title { return last }
+            last = now
+        }
+        XCTFail("Titel wechselt nicht")
+        return last
+    }
+
+    /// Läuft nach testFlow und nutzt dessen Anmeldung.
+    func testZCrossfadeAndEqualizer() {
+        continueAfterFailure = false
+        app.launchArguments = ["-crossfade", "10", "-eqOn", "YES", "-offlineMode", "NO"]
+        app.launch()
+        for album in ["Ogg Album", "Flac Album"] {
+            openAlbum(album)
+            app.buttons["playAll"].tap()
+            app.buttons["miniPlayer"].tap()
+            waitFor(app.staticTexts["nowTitle"])
+            assertAdvances("\(album) spielt nicht")
+            app.buttons["equalizer"].tap()
+            waitFor(app.staticTexts["Wirkt auf den laufenden Titel."])
+            shot("08-equalizer")
+            app.buttons["Fertig"].tap()
+
+            // Titel dauern 30 s, mit 10 s Überblendung beginnt der nächste bei 20 s.
+            for _ in 1...2 {
+                let position = positionAtChange()
+                XCTAssertTrue((18...22).contains(position), "\(album): Wechsel bei \(position) s")
+                assertAdvances("\(album) spielt nach dem Überblenden nicht")
+            }
+            // Pause mitten in der Überblendung, danach normal weiter.
+            app.buttons["playPause"].tap()
+            let paused = elapsed()
+            sleep(3)
+            XCTAssertLessThanOrEqual(elapsed(), paused + 1)
+            app.buttons["playPause"].tap()
+            assertAdvances("\(album) spielt nach der Pause nicht")
+            app.swipeDown(velocity: .fast)
+            app.navigationBars.buttons.firstMatch.tap()
+            app.navigationBars.buttons.firstMatch.tap()
+        }
+        app.tabBars.buttons["Einstellungen"].tap()
+        app.swipeUp(); sleep(1); shot("09-einstellungen")
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+    }
+
     func testFlow() {
         continueAfterFailure = false
         app.launch()

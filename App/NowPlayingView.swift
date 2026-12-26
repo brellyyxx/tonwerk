@@ -18,6 +18,7 @@ struct NowPlayingView: View {
     @State private var scrub: Double?
     @State private var showQueue = false
     @State private var showLyrics = false
+    @State private var showEqualizer = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -42,7 +43,12 @@ struct NowPlayingView: View {
                 HStack {
                     if !song.isRadio { Stars(id: song.id, server: song.userRating) }
                     Spacer()
-                    Text(song.qualityLabel).font(.caption2.weight(.semibold)).padding(.horizontal, 8).padding(.vertical, 4).background(.quaternary, in: .capsule)
+                    Button { showEqualizer = true } label: {
+                        HStack(spacing: 5) { Text(song.qualityLabel); Image(systemName: "slider.vertical.3") }
+                            .font(.caption2.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 6).background(.quaternary, in: .capsule)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Equalizer, \(song.qualityLabel)").accessibilityIdentifier("equalizer")
                 }
                 if !song.isRadio {
                     let position = scrub ?? player.position
@@ -69,6 +75,9 @@ struct NowPlayingView: View {
             }
             .sheet(isPresented: $showQueue) { QueueView() }
             .sheet(isPresented: $showLyrics) { LyricsView() }
+            .sheet(isPresented: $showEqualizer) {
+                NavigationStack { EqualizerView().toolbar { Button("Fertig") { showEqualizer = false } } }
+            }
             .sheet(item: $store.addToPlaylist) { AddToPlaylistView(songs: $0.songs) }
             .modifier(ErrorAlert())
         } else { Color.clear.onAppear { dismiss() } }

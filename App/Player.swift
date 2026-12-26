@@ -23,6 +23,11 @@ final class Player {
         didSet { UserDefaults.standard.set(autoMix, forKey: "autoMix"); extendIfNeeded() }
     }
 
+    /// Überblendung in Sekunden, 0 = aus (nahtloser Übergang).
+    var crossfade = UserDefaults.standard.double(forKey: "crossfade") {
+        didSet { UserDefaults.standard.set(crossfade, forKey: "crossfade"); prepareNext() }
+    }
+
     var song: Song? { queue.indices.contains(index) ? queue[index].song : nil }
     var duration: Double {
         if let known = song?.duration, known > 0 { return Double(known) }
@@ -30,10 +35,13 @@ final class Player {
         return length.isFinite ? length : 0
     }
 
-    @ObservationIgnored private let av = AVQueuePlayer()
+    @ObservationIgnored private var av = AVQueuePlayer()
+    /// Zweiter Player: hält beim Überblenden den nächsten, danach den ausklingenden Titel.
+    @ObservationIgnored private var idle = AVQueuePlayer()
+    @ObservationIgnored private var fade: Task<Void, Never>?
     @ObservationIgnored private var original: [Entry] = []
     @ObservationIgnored private var current: AVPlayerItem?
-    @ObservationIgnored private var next: (item: AVPlayerItem, entry: Entry, transcoded: Bool)?
+    @ObservationIgnored private var next: (item: AVPlayerItem, entry: Entry, transcoded: Bool, deck: AVQueuePlayer)?
     @ObservationIgnored private var isTranscoded = false
     @ObservationIgnored private var base = 0.0
     @ObservationIgnored private var scrobbled = false
@@ -41,15 +49,19 @@ final class Player {
     @ObservationIgnored private var observers: [Any] = []
 
     private init() {
-        observers = [
-            av.observe(\.timeControlStatus) { [weak self] _, _ in Task { @MainActor in self?.stateChanged() } },
-            av.observe(\.currentItem?.status) { [weak self] av, _ in
-                guard av.currentItem?.status == .failed else { return }
-                Task { @MainActor in self?.itemFailed() }
-            },
-            av.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 4), queue: .main) { [weak self] time in
-                MainActor.assumeIsolated { self?.tick(time) }
-            },
+        for deck in [av, idle] {
+            observers += [
+                deck.observe(\.timeControlStatus) { [weak self] _, _ in Task { @MainActor in self?.stateChanged() } },
+                deck.observe(\.currentItem?.status) { [weak self] deck, _ in
+                    guard deck.currentItem?.status == .failed else { return }
+                    Task { @MainActor in self?.itemFailed() }
+                },
+                deck.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 4), queue: .main) { [weak self, weak deck] time in
+                    MainActor.assumeIsolated { if let self, self.av === deck { self.tick(time) } }
+                },
+            ]
+        }
+        observers += [
             NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: .main) { [weak self] note in
                 let item = note.object as? AVPlayerItem
                 MainActor.assumeIsolated { self?.itemEnded(item) }
@@ -83,7 +95,10 @@ final class Player {
         activate()
         av.play()
     }
-    func pause() { av.pause() }
+    func pause() {
+        endFade()
+        av.pause()
+    }
     func toggle() { isPlaying ? pause() : play() }
 
     func skip() {
@@ -101,6 +116,7 @@ final class Player {
         let target = min(max(seconds, 0), max(duration - 1, 0))
         // Umgewandelte Streams sind nicht spulbar, der Server startet sie ab der Zielstelle neu.
         if isTranscoded { return load(index, play: isPlaying, from: target) }
+        endFade()
         position = target
         av.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
             Task { @MainActor in self?.updateInfo() }
@@ -157,8 +173,10 @@ final class Player {
     }
 
     func clear() {
+        endFade(prepare: false)
         av.pause()
         av.removeAllItems()
+        idle.removeAllItems()
         (queue, original, index, current, next, position) = ([], [], 0, nil, nil, 0)
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         save()
@@ -178,8 +196,10 @@ final class Player {
 
     private func load(_ i: Int, play: Bool, from start: Double = 0) {
         guard queue.indices.contains(i) else { return }
+        endFade(prepare: false)
         av.pause()
         av.removeAllItems()
+        idle.removeAllItems()
         next = nil
         index = i
         position = start
@@ -192,6 +212,7 @@ final class Player {
         // timeOffset kennt nur ganze Sekunden.
         base = source.transcoded ? start.rounded(.down) : 0
         let item = AVPlayerItem(url: source.url(start))
+        Equalizer.shared.attach(to: item)
         current = item
         av.insert(item, after: nil)
         if !source.transcoded, start > 0 { av.seek(to: CMTime(seconds: start, preferredTimescale: 600)) }
@@ -202,27 +223,77 @@ final class Player {
         }
     }
 
-    /// Legt den nächsten Titel vorab in den AVQueuePlayer, damit er ohne Pause anschließt.
+    /// Lädt den nächsten Titel vor: im selben Player für nahtlosen Anschluss, im zweiten zum Überblenden.
     private func prepareNext() {
-        if let next { av.remove(next.item) }
+        // Während des Überblendens ist der zweite Player belegt, endFade() holt das nach.
+        guard fade == nil else { return }
+        if let next { next.deck.remove(next.item) }
         next = nil
         guard let current, let song, !song.isRadio else { return }
         let i = repeatMode == .one ? index : index + 1 < queue.count ? index + 1 : repeatMode == .all ? 0 : -1
         guard queue.indices.contains(i), let source = source(queue[i].song) else { return }
         let item = AVPlayerItem(url: source.url(0))
-        guard av.canInsert(item, after: current) else { return }
-        av.insert(item, after: current)
-        next = (item, queue[i], source.transcoded)
+        // Titel, die kürzer als zwei Überblendungen sind, schließen normal an.
+        let deck = crossfade > 0 && duration > crossfade * 2 ? idle : av
+        let anchor = deck === av ? current : nil
+        guard deck.canInsert(item, after: anchor) else { return }
+        Equalizer.shared.attach(to: item)
+        deck.insert(item, after: anchor)
+        next = (item, queue[i], source.transcoded, deck)
+    }
+
+    /// Macht den vorgeladenen Titel zum aktuellen. Gibt false zurück, wenn es keinen gibt.
+    private func advance() -> Bool {
+        guard let up = next, let i = queue.firstIndex(where: { $0.id == up.entry.id }) else { return false }
+        next = nil
+        if up.deck === idle { swap(&av, &idle) }
+        (index, current, isTranscoded, base, position) = (i, up.item, up.transcoded, 0, 0)
+        return true
+    }
+
+    private func startFade() {
+        submitScrobble()
+        let old = av, from = av.volume
+        guard advance() else { return }
+        let new = av, to = gain, length = crossfade
+        new.volume = 0
+        new.play()
+        let start = ContinuousClock.now
+        fade = Task {
+            while !Task.isCancelled {
+                let t = min((ContinuousClock.now - start) / .seconds(length), 1)
+                old.volume = from * Float(cos(t * .pi / 2))
+                new.volume = to * Float(sin(t * .pi / 2))
+                if t >= 1 { return endFade() }
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+        }
+        songChanged()
+        // Der Titel kann schon beim Vorladen gescheitert sein.
+        itemFailed()
+    }
+
+    private func endFade(prepare: Bool = true) {
+        guard let fade else { return }
+        fade.cancel()
+        self.fade = nil
+        idle.pause()
+        idle.removeAllItems()
+        av.volume = gain
+        if prepare { prepareNext() }
+    }
+
+    func refreshEqualizer() {
+        for item in av.items() + idle.items() { Equalizer.shared.attach(to: item) }
     }
 
     private func itemEnded(_ item: AVPlayerItem?) {
         guard let item, item === current else { return }
         submitScrobble()
-        if sleepAtEnd {
-            sleepAtEnd = false
-            av.pause()
-        }
-        guard let up = next, let i = queue.firstIndex(where: { $0.id == up.entry.id }) else {
+        let stop = sleepAtEnd
+        sleepAtEnd = false
+        if stop { av.pause() }
+        guard advance() else {
             // Ende der Warteschlange, oder der nächste Titel war nicht ladbar.
             av.pause()
             av.removeAllItems()
@@ -230,9 +301,10 @@ final class Player {
             position = 0
             return updateInfo()
         }
-        next = nil
-        (index, current, isTranscoded, base, position) = (i, up.item, up.transcoded, 0, 0)
+        // Nach einem Wechsel auf den zweiten Player muss dieser erst gestartet werden.
+        if !stop { av.play() }
         songChanged()
+        stateChanged()
     }
 
     private func itemFailed() {
@@ -250,9 +322,7 @@ final class Player {
 
     private func songChanged() {
         scrobbled = false
-        // ReplayGain: AVPlayer kann nur absenken, positive Werte werden auf 1 begrenzt.
-        let gain = UserDefaults.standard.bool(forKey: "replayGain") ? song?.replayGain?.trackGain ?? 0 : 0
-        av.volume = Float(min(pow(10, gain / 20), 1))
+        if fade == nil { av.volume = gain }
         prepareNext()
         extendIfNeeded()
         updateInfo()
@@ -260,6 +330,12 @@ final class Player {
         if let song, !song.isRadio, !Store.shared.isOffline {
             Task { try? await Store.shared.call("scrobble", [("id", song.id), ("submission", "false")]) }
         }
+    }
+
+    /// ReplayGain: AVPlayer kann nur absenken, positive Werte werden auf 1 begrenzt.
+    private var gain: Float {
+        let db = UserDefaults.standard.bool(forKey: "replayGain") ? song?.replayGain?.trackGain ?? 0 : 0
+        return Float(min(pow(10, db / 20), 1))
     }
 
     private func extendIfNeeded() {
@@ -289,6 +365,7 @@ final class Player {
         guard isPlaying, time.isNumeric, av.currentItem === current else { return }
         position = base + time.seconds
         if !scrobbled, duration > 0, position >= min(duration / 2, 240) { submitScrobble() }
+        if fade == nil, !sleepAtEnd, let next, next.deck === idle, position >= duration - crossfade { startFade() }
     }
 
     private func submitScrobble() {
@@ -302,7 +379,11 @@ final class Player {
     private func stateChanged() {
         isPlaying = av.timeControlStatus != .paused
         updateInfo()
-        if !isPlaying { save() }
+        if !isPlaying {
+            // Auch bei Pausen von außen (Anruf, Kopfhörer ab) darf der alte Titel nicht weiterklingen.
+            if av.rate == 0 { endFade() }
+            save()
+        }
     }
 
     private func activate() {

@@ -30,6 +30,12 @@ struct SettingsView: View {
                 Text("Formate, die iOS nicht abspielt (z. B. Opus), wandelt der Server in MP3 um. Änderungen gelten ab dem nächsten Titel.")
             }
             Section("Wiedergabe") {
+                NavigationLink { EqualizerView() } label: { LabeledContent("Equalizer", value: Equalizer.shared.isOn ? Equalizer.shared.preset : "Aus") }
+                VStack(alignment: .leading) {
+                    LabeledContent("Überblenden", value: player.crossfade == 0 ? "Aus" : "\(Int(player.crossfade)) s")
+                    Slider(value: $player.crossfade, in: 0...12, step: 1) { Text("Überblenden") }
+                        .accessibilityValue(player.crossfade == 0 ? "Aus" : "\(Int(player.crossfade)) Sekunden")
+                }
                 Toggle("AutoMix am Ende der Warteschlange", isOn: $player.autoMix)
                 Toggle("Lautstärke angleichen (ReplayGain)", isOn: $replayGain)
             }
