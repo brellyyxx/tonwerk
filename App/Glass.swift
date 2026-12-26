@@ -145,8 +145,8 @@ final class GlassView: UIView {
         sheen.isHidden = opaque
         sheen.colors = style == .lens ? [white(0.14), white(0.02), white(0.08)] : [white(0.08), white(0.02), white(0.04)]
         sheen.locations = [0, 0.45, 1]
-        let strength = GlassLook.rim.value, strong = (dark ? 0.8 : 1) * strength, weak = (dark ? 0.12 : 0.4) * strength
-        rim.colors = [strong, weak * 2, weak, strong * 0.6, weak * 2, weak, strong].map { white(min($0, 1)) }
+        let strength = CGFloat(GlassLook.rim.value), strong: CGFloat = (dark ? 0.8 : 1) * strength, weak: CGFloat = (dark ? 0.12 : 0.4) * strength
+        rim.colors = [strong, weak * 2, weak, strong * 0.6, weak * 2, weak, strong].map { (a: CGFloat) -> CGColor in white(min(a, 1)) }
         rim.locations = [0, 0.14, 0.34, 0.5, 0.64, 0.86, 1]
         CATransaction.commit()
     }
