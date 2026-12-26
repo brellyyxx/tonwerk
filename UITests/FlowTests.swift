@@ -36,6 +36,13 @@ final class FlowTests: XCTestCase {
         waitFor(app.buttons["playAll"])
     }
 
+    /// Zieht ein Sheet an seiner Kopfzeile auf die angegebene Bildschirmhöhe.
+    func drag(_ e: XCUIElement, to y: CGFloat) {
+        e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)))
+        sleep(1)
+    }
+
     /// Wartet auf den Titelwechsel und liefert die letzte Position des alten Titels.
     func positionAtChange() -> Int {
         let title = app.staticTexts["nowTitle"].label, limit = Date.now.addingTimeInterval(45)
@@ -150,9 +157,11 @@ final class FlowTests: XCTestCase {
         shot("22-treffer")
         try XCTSkipUnless(found, "YouTube-Suche liefert auf dem CI-Rechner nichts")
         load.tap(); sleep(3); shot("23-laden")
-        app.buttons["Clear text"].firstMatch.tap()
+        app.buttons["Text löschen"].firstMatch.tap()
         waitFor(app.staticTexts["Warteschlange"])
-        let done = app.staticTexts["Fertig"].waitForExistence(timeout: 150)
+        let retry = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Erneut laden: '")).firstMatch, limit = Date.now.addingTimeInterval(150)
+        while !app.staticTexts["Fertig"].exists, !retry.exists, Date.now < limit { sleep(1) }
+        let done = app.staticTexts["Fertig"].exists
         shot("24-warteschlange")
         try XCTSkipUnless(done, "YouTube-Download auf dem CI-Rechner nicht möglich")
         // Der Titel muss danach in Navidrome auftauchen.
@@ -189,8 +198,10 @@ final class FlowTests: XCTestCase {
         app.buttons["Songtext"].tap()
         waitFor(app.buttons["activeLyric"]); sleep(1); shot("04-songtext")
         let title = app.descendants(matching: .any)["lyricsTitle"].firstMatch
-        title.swipeUp(velocity: .fast); sleep(1); shot("09-songtext-gross")
-        for _ in 1...3 where title.exists { title.swipeDown(velocity: .fast); sleep(1) }
+        let top = title.frame.minY
+        drag(title, to: 0.1); shot("09-songtext-gross")
+        XCTAssertLessThan(title.frame.minY, top - 100, "Songtext lässt sich nicht groß ziehen")
+        for _ in 1...3 where title.exists { drag(title, to: 0.98) }
         waitFor(app.buttons["Warteschlange"])
         app.buttons["Warteschlange"].tap()
         waitFor(app.navigationBars["Warteschlange"]); sleep(1); shot("05-warteschlange")

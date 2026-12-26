@@ -68,7 +68,7 @@ struct Heart: View {
     var body: some View {
         let on = store.isStarred(id, server)
         Button { store.setStar(!on, id, param: param, song: song) } label: {
-            Image(systemName: on ? "heart.fill" : "heart").font(.title3).frame(width: 44, height: 44)
+            Image(systemName: on ? "heart.fill" : "heart").font(.title3).frame(width: 44, height: 44).contentShape(.rect)
         }
         .foregroundStyle(.tint)
         .accessibilityLabel(on ? "Aus Favoriten entfernen" : "Zu Favoriten hinzufügen")
@@ -83,7 +83,7 @@ struct DownloadButton: View {
         let waiting = missing.contains { downloads.isPending($0.id) }
         Button { missing.isEmpty ? downloads.remove(songs.map(\.id)) : downloads.add(songs) } label: {
             Image(systemName: missing.isEmpty ? "checkmark.circle.fill" : waiting ? "arrow.down.circle.dotted" : "arrow.down.circle")
-                .font(.title3).frame(width: 44, height: 44)
+                .font(.title3).frame(width: 44, height: 44).contentShape(.rect)
         }
         .foregroundStyle(.tint)
         .disabled(songs.isEmpty || waiting)

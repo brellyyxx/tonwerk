@@ -206,25 +206,30 @@ struct NowPlayingView: View {
 
     private var controls: some View {
         HStack {
-            Button { player.toggleShuffle() } label: { Image(systemName: "shuffle").font(.title3.weight(.semibold)).frame(width: 44, height: 44) }
+            Button { player.toggleShuffle() } label: { Image(systemName: "shuffle").font(.title3.weight(.semibold)).frame(width: 44, height: 44).contentShape(.rect) }
                 .foregroundStyle(player.isShuffled ? Theme.current : .white.opacity(0.8))
                 .accessibilityLabel("Zufallswiedergabe").accessibilityValue(player.isShuffled ? "ein" : "aus")
             Spacer()
-            Button { player.back() } label: { Image(systemName: "backward.fill").font(.largeTitle).frame(width: 56, height: 56) }.accessibilityLabel("Zurück")
+            Button { player.back() } label: { Image(systemName: "backward.fill").font(.largeTitle).frame(width: 56, height: 56).contentShape(.rect) }.accessibilityLabel("Zurück")
             Spacer()
             Button { player.toggle() } label: {
-                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 54)).frame(width: 76, height: 76).contentTransition(.symbolEffect(.replace))
+                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 54)).frame(width: 76, height: 76).contentTransition(.symbolEffect(.replace)).contentShape(.rect)
             }
             .accessibilityLabel(player.isPlaying ? "Pause" : "Abspielen").accessibilityIdentifier("playPause")
             Spacer()
-            Button { player.skip() } label: { Image(systemName: "forward.fill").font(.largeTitle).frame(width: 56, height: 56) }
+            Button { player.skip() } label: { Image(systemName: "forward.fill").font(.largeTitle).frame(width: 56, height: 56).contentShape(.rect) }
                 .accessibilityLabel("Weiter").accessibilityIdentifier("skip")
             Spacer()
-            Button { player.cycleRepeat() } label: { Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat").font(.title3.weight(.semibold)).frame(width: 44, height: 44) }
+            Button { player.cycleRepeat() } label: { Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat").font(.title3.weight(.semibold)).frame(width: 44, height: 44).contentShape(.rect) }
                 .foregroundStyle(player.repeatMode == .off ? .white.opacity(0.8) : Theme.current)
                 .accessibilityLabel("Wiederholen").accessibilityValue(player.repeatMode == .off ? "aus" : player.repeatMode == .one ? "Titel" : "alle")
         }
         .buttonStyle(.plain)
+    }
+
+    /// Rahmen und Form gehören in das Label, sonst reagiert nur das Symbol selbst auf Tippen.
+    private func icon(_ title: String, _ symbol: String) -> some View {
+        Image(systemName: symbol).frame(width: 44, height: 44).contentShape(.rect).accessibilityLabel(title)
     }
 
     private func extras(_ song: Song) -> some View {
@@ -232,11 +237,11 @@ struct NowPlayingView: View {
             ZStack { Image(systemName: "hifispeaker.fill").accessibilityHidden(true); RoutePicker() }
                 .frame(width: 44, height: 44).accessibilityLabel("Ausgabegerät")
             Spacer()
-            Button("Warteschlange", systemImage: "list.bullet") { showQueue = true }.frame(width: 44, height: 44)
+            Button { showQueue = true } label: { icon("Warteschlange", "list.bullet") }
             Spacer()
-            Button("Songtext", systemImage: "quote.bubble") { showLyrics = true }.frame(width: 44, height: 44).disabled(song.isRadio)
+            Button { showLyrics = true } label: { icon("Songtext", "quote.bubble") }.disabled(song.isRadio)
             Spacer()
-            Menu("Mehr", systemImage: "ellipsis") {
+            Menu {
                 Button("Equalizer", systemImage: "slider.vertical.3") { showEqualizer = true }
                 Menu("Schlaftimer", systemImage: player.sleepDate != nil || player.sleepAtEnd ? "moon.zzz.fill" : "moon.zzz") {
                     if player.sleepDate != nil || player.sleepAtEnd { Button("Ausschalten", role: .destructive) { player.sleepDate = nil; player.sleepAtEnd = false } }
@@ -246,10 +251,9 @@ struct NowPlayingView: View {
                     }
                 }
                 if !song.isRadio { Divider(); SongMenu(song: song) }
-            }
-            .frame(width: 44, height: 44)
+            } label: { icon("Mehr", "ellipsis") }
         }
-        .labelStyle(.iconOnly).font(.title3.weight(.semibold)).opacity(0.8)
+        .font(.title3.weight(.semibold)).opacity(0.8)
     }
 }
 

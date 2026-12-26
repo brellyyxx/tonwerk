@@ -200,10 +200,9 @@ private struct DowntifyRow: View {
         HStack(spacing: 12) {
             RemoteCover(url: song.cover)
             VStack(alignment: .leading, spacing: 2) {
-                Text(song.title)
-                Text(queued ? state : song.artist).font(.caption).foregroundStyle(job?.status == "error" ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                Text(song.title).lineLimit(1)
+                Text(queued ? state : song.artist).font(.caption).lineLimit(queued ? 3 : 1).foregroundStyle(job?.status == "error" ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
             }
-            .lineLimit(1)
             Spacer(minLength: 4)
             if !queued, song.duration > 0 { Text(time(Double(song.duration))).font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
             action.frame(width: 44, height: 44)
