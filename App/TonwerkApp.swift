@@ -116,6 +116,7 @@ struct RootView: View {
 enum Route: Hashable {
     case album(String), artist(String), playlist(Playlist), smart(UUID), genre(String)
     case albumList(String, String), allAlbums, artists, songs, favorites, genres, playlists, radios, downloads
+    case settings(SettingsPage), equalizer, homeEditor, stats
 }
 
 /// Navigation mit Mini-Player über der Tab-Leiste.
@@ -139,6 +140,10 @@ struct Page<Content: View>: View {
                 case .playlists: PlaylistsView()
                 case .radios: RadiosView()
                 case .downloads: DownloadsView()
+                case .settings(let page): page.view.navigationTitle(page.rawValue).navigationBarTitleDisplayMode(.inline)
+                case .equalizer: EqualizerView()
+                case .homeEditor: HomeEditor().navigationTitle("Startseite").navigationBarTitleDisplayMode(.inline)
+                case .stats: StatsView()
                 }
             }
         }

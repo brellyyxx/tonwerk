@@ -93,7 +93,19 @@ final class FlowTests: XCTestCase {
             waitFor(app.navigationBars[page])
             sleep(1)
             if page == "Server & Mediathek" { waitFor(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Navidrome'")).firstMatch) }
+            if page == "Wiedergabe & Audio" {
+                app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Equalizer'")).firstMatch.tap()
+                waitFor(app.navigationBars["Equalizer"])
+                app.navigationBars.buttons.firstMatch.tap()
+                waitFor(app.navigationBars[page])
+            }
             if page == "Darstellung" { app.buttons["Randlos"].tap() }
+            if page == "Downloads & Speicher" {
+                app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Geladene Musik'")).firstMatch.tap()
+                waitFor(app.navigationBars["Downloads"])
+                app.navigationBars.buttons.firstMatch.tap()
+                waitFor(app.navigationBars[page])
+            }
             shot("1\(i)-seite")
             if page == "Scrobbeln & Statistik" {
                 app.buttons["Hörstatistik"].tap()

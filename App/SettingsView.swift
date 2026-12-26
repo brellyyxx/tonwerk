@@ -1,32 +1,61 @@
 import SwiftUI
 
+enum SettingsPage: String, CaseIterable {
+    case server = "Server & Mediathek", audio = "Wiedergabe & Audio", look = "Darstellung"
+    case lyrics = "Songtexte", scrobble = "Scrobbeln & Statistik", storage = "Downloads & Speicher"
+
+    var detail: String {
+        switch self {
+        case .server: "Verbindung, Bibliothek und Scan"
+        case .audio: "Qualität, Equalizer, Überblenden, Lautstärke"
+        case .look: "Farben, Player, Startseite und Raster"
+        case .lyrics: "Schriftgröße und Online-Suche"
+        case .scrobble: "Meldungen an den Server und dein Hörverlauf"
+        case .storage: "Geladene Musik, Automatik und Cache"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .server: "server.rack"
+        case .audio: "waveform"
+        case .look: "paintbrush"
+        case .lyrics: "quote.bubble"
+        case .scrobble: "chart.bar"
+        case .storage: "arrow.down.circle"
+        }
+    }
+    @MainActor @ViewBuilder var view: some View {
+        switch self {
+        case .server: ServerSettings()
+        case .audio: AudioSettings()
+        case .look: LookSettings()
+        case .lyrics: LyricsSettings()
+        case .scrobble: ScrobbleSettings()
+        case .storage: StorageSettings()
+        }
+    }
+}
+
 struct SettingsView: View {
     var body: some View {
         List {
             Section {
-                row("Server & Mediathek", "Verbindung, Bibliothek und Scan", "server.rack") { ServerSettings() }
-                row("Wiedergabe & Audio", "Qualität, Equalizer, Überblenden, Lautstärke", "waveform") { AudioSettings() }
-                row("Darstellung", "Farben, Player, Startseite und Raster", "paintbrush") { LookSettings() }
-                row("Songtexte", "Schriftgröße und Online-Suche", "quote.bubble") { LyricsSettings() }
-                row("Scrobbeln & Statistik", "Meldungen an den Server und dein Hörverlauf", "chart.bar") { ScrobbleSettings() }
-                row("Downloads & Speicher", "Geladene Musik, Automatik und Cache", "arrow.down.circle") { StorageSettings() }
+                ForEach(SettingsPage.allCases, id: \.self) { page in
+                    NavigationLink(value: Route.settings(page)) {
+                        HStack(spacing: 16) {
+                            Image(systemName: page.symbol).font(.title3).foregroundStyle(.tint).frame(width: 30).accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(page.rawValue).font(.headline)
+                                Text(page.detail).font(.subheadline).foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(.vertical, 7)
+                    }
+                }
             }
             Section { LabeledContent("Tonwerk", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") }
         }
         .navigationTitle("Einstellungen")
-    }
-
-    private func row(_ title: String, _ detail: String, _ symbol: String, @ViewBuilder _ page: @escaping () -> some View) -> some View {
-        NavigationLink { page().navigationTitle(title).navigationBarTitleDisplayMode(.inline) } label: {
-            HStack(spacing: 16) {
-                Image(systemName: symbol).font(.title3).foregroundStyle(.tint).frame(width: 30).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.headline)
-                    Text(detail).font(.subheadline).foregroundStyle(.secondary)
-                }
-            }
-            .padding(.vertical, 7)
-        }
     }
 }
 
@@ -112,7 +141,7 @@ private struct AudioSettings: View {
                 QualityPicker("Mobil", key: "cellQuality", standard: 192)
             } header: { Text("Streaming-Qualität") } footer: { Text("Gilt ab dem nächsten Titel. Formate, die iOS nicht abspielt (z. B. Opus), wandelt der Server in MP3 um.") }
             Section("Klang") {
-                NavigationLink { EqualizerView() } label: { LabeledContent("Equalizer", value: eq.isOn ? eq.preset : "Aus") }
+                NavigationLink(value: Route.equalizer) { LabeledContent("Equalizer", value: eq.isOn ? eq.preset : "Aus") }
                 Picker("Lautstärke angleichen", selection: $gainMode) { Text("Aus").tag(0); Text("Pro Titel").tag(1); Text("Pro Album").tag(2) }
                     .onChange(of: gainMode) { player.refreshVolume() }
             }
@@ -169,7 +198,7 @@ private struct LookSettings: View {
             }
             Section("Mediathek") {
                 Toggle("Kompaktes Albumraster", isOn: $compact)
-                NavigationLink("Startseite anpassen") { HomeEditor().navigationTitle("Startseite").navigationBarTitleDisplayMode(.inline) }
+                NavigationLink("Startseite anpassen", value: Route.homeEditor)
             }
         }
     }
@@ -202,7 +231,7 @@ private struct ScrobbleSettings: View {
             } footer: {
                 Text("Dein Server zählt damit Wiedergaben und reicht sie an Last.fm oder ListenBrainz weiter, wenn du das in Navidrome verbunden hast. Offline gehörte Titel werden später nachgemeldet.")
             }
-            Section { NavigationLink("Hörstatistik") { StatsView() } } footer: { Text("Der Hörverlauf bleibt auf diesem Gerät.") }
+            Section { NavigationLink("Hörstatistik", value: Route.stats) } footer: { Text("Der Hörverlauf bleibt auf diesem Gerät.") }
         }
     }
 }
