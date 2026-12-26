@@ -87,10 +87,28 @@ private struct Backdrop: View {
     }
 }
 
+/// Eigene View, damit nur sie im Takt der Wiedergabe neu zeichnet und nicht der ganze Player samt offenem Menü.
+private struct Timeline: View {
+    @State private var player = Player.shared
+    @State private var scrub: Double?
+
+    var body: some View {
+        let position = min(scrub ?? player.position, max(player.duration, 1))
+        return VStack(spacing: 8) {
+            SeekBar(position: position, duration: player.duration) { scrub = $0 } commit: { player.seek($0); scrub = nil }.frame(height: 30)
+            HStack {
+                Text(time(position)).accessibilityIdentifier("elapsed")
+                Spacer()
+                Text("−" + time(player.duration - position))
+            }
+            .font(.caption.monospaced()).opacity(0.65)
+        }
+    }
+}
+
 struct NowPlayingView: View {
     @State private var player = Player.shared
     @State private var store = Store.shared
-    @State private var scrub: Double?
     @State private var drag = 0.0
     @State private var showQueue = false
     @State private var showLyrics = false
@@ -144,7 +162,7 @@ struct NowPlayingView: View {
             }
             details(song)
             gap(filled)
-            if !song.isRadio { timeline }
+            if !song.isRadio { Timeline() }
             gap(filled)
             controls
             gap(filled)
@@ -188,19 +206,6 @@ struct NowPlayingView: View {
                         .padding(.horizontal, 10).padding(.vertical, 6).background(.white.opacity(0.16), in: .capsule)
                 }
             }
-        }
-    }
-
-    private var timeline: some View {
-        let position = min(scrub ?? player.position, max(player.duration, 1))
-        return VStack(spacing: 8) {
-            SeekBar(position: position, duration: player.duration) { scrub = $0 } commit: { player.seek($0); scrub = nil }.frame(height: 30)
-            HStack {
-                Text(time(position)).accessibilityIdentifier("elapsed")
-                Spacer()
-                Text("−" + time(player.duration - position))
-            }
-            .font(.caption.monospaced()).opacity(0.65)
         }
     }
 
