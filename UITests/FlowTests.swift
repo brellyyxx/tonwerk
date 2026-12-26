@@ -70,7 +70,9 @@ final class FlowTests: XCTestCase {
             app.buttons["miniPlayer"].tap()
             waitFor(app.staticTexts["nowTitle"])
             assertAdvances("\(album) spielt nicht")
-            app.buttons["Mehr"].firstMatch.tap()
+            // SwiftUI verschachtelt Menüs in zwei Knöpfe, tap() hält den äußeren für verdeckt.
+            app.buttons["Mehr"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            waitFor(app.buttons["Schlaftimer"].firstMatch); sleep(1); shot("18-mehr")
             app.buttons["Equalizer"].firstMatch.tap()
             waitFor(app.staticTexts["Wirkt auf den laufenden Titel."])
             shot("08-equalizer")
@@ -158,7 +160,7 @@ final class FlowTests: XCTestCase {
         try XCTSkipUnless(found, "YouTube-Suche liefert auf dem CI-Rechner nichts")
         load.tap(); sleep(3); shot("23-laden")
         app.buttons["Text löschen"].firstMatch.tap()
-        waitFor(app.staticTexts["Warteschlange"])
+        waitFor(app.staticTexts.matching(NSPredicate(format: "label ==[c] 'Warteschlange'")).firstMatch)
         let retry = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Erneut laden: '")).firstMatch, limit = Date.now.addingTimeInterval(150)
         while !app.staticTexts["Fertig"].exists, !retry.exists, Date.now < limit { sleep(1) }
         let done = app.staticTexts["Fertig"].exists

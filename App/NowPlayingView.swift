@@ -234,8 +234,8 @@ struct NowPlayingView: View {
 
     private func extras(_ song: Song) -> some View {
         HStack {
-            ZStack { Image(systemName: "hifispeaker.fill").accessibilityHidden(true); RoutePicker() }
-                .frame(width: 44, height: 44).accessibilityLabel("Ausgabegerät")
+            ZStack { Image(systemName: "hifispeaker.fill").accessibilityHidden(true); RoutePicker().accessibilityLabel("Ausgabegerät") }
+                .frame(width: 44, height: 44)
             Spacer()
             Button { showQueue = true } label: { icon("Warteschlange", "list.bullet") }
             Spacer()
