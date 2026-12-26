@@ -56,6 +56,9 @@ final class FlowTests: XCTestCase {
         app.launch()
         for album in ["Ogg Album", "Flac Album"] {
             openAlbum(album)
+            // Download aus testFlow entfernen, damit FLAC wirklich gestreamt wird.
+            let local = app.buttons["Download entfernen"].firstMatch
+            if local.exists { local.tap(); waitFor(app.buttons["Herunterladen"].firstMatch) }
             app.buttons["playAll"].tap()
             app.buttons["miniPlayer"].tap()
             waitFor(app.staticTexts["nowTitle"])
