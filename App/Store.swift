@@ -69,6 +69,7 @@ final class Store {
         Player.shared.clear()
         Downloads.shared.removeAll()
         _ = Keychain.save(nil)
+        Downtify.shared.disconnect()
         History.shared.clear()
         History.shared.clearReports()
         Folder.empty(Folder.responses)

@@ -59,13 +59,17 @@ struct API: Codable, Equatable {
     var url: URL
     var user, salt, token: String
 
-    init(address: String, user: String, password: String) throws {
+    static func address(_ address: String) throws -> URL {
         var text = address.trimmingCharacters(in: .whitespacesAndNewlines)
         if !text.contains("://") { text = "https://" + text }
         while text.hasSuffix("/") { text.removeLast() }
         guard let url = URL(string: text), ["http", "https"].contains(url.scheme?.lowercased()), url.host() != nil
         else { throw APIError.badAddress }
-        self.url = url
+        return url
+    }
+
+    init(address: String, user: String, password: String) throws {
+        url = try Self.address(address)
         self.user = user.trimmingCharacters(in: .whitespaces)
         salt = UUID().uuidString
         token = hex(Insecure.MD5.hash(data: Data((password + salt).utf8)))
@@ -141,10 +145,8 @@ struct API: Codable, Equatable {
 }
 
 enum Keychain {
-    private static let base: [String: Any] = [
-        kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "tonwerk.server",
-    ]
-    static func save(_ data: Data?) -> Bool {
+    static func save(_ data: Data?, _ service: String = "tonwerk.server") -> Bool {
+        let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service]
         SecItemDelete(base as CFDictionary)
         guard let data else { return true }
         var item = base
@@ -153,9 +155,8 @@ enum Keychain {
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
     }
-    static func load() -> Data? {
-        var q = base
-        q[kSecReturnData as String] = true
+    static func load(_ service: String = "tonwerk.server") -> Data? {
+        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecReturnData as String: true]
         var out: CFTypeRef?
         return SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess ? out as? Data : nil
     }

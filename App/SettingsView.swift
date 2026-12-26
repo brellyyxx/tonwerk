@@ -2,7 +2,7 @@ import SwiftUI
 
 enum SettingsPage: String, CaseIterable {
     case server = "Server & Mediathek", audio = "Wiedergabe & Audio", look = "Darstellung"
-    case lyrics = "Songtexte", scrobble = "Scrobbeln & Statistik", storage = "Downloads & Speicher"
+    case lyrics = "Songtexte", scrobble = "Scrobbeln & Statistik", storage = "Downloads & Speicher", downtify = "Downtify"
 
     var detail: String {
         switch self {
@@ -12,6 +12,7 @@ enum SettingsPage: String, CaseIterable {
         case .lyrics: "Schriftgröße und Online-Suche"
         case .scrobble: "Meldungen an den Server und dein Hörverlauf"
         case .storage: "Geladene Musik, Automatik und Cache"
+        case .downtify: "Neue Musik auf deinen Server laden"
         }
     }
     var symbol: String {
@@ -22,6 +23,7 @@ enum SettingsPage: String, CaseIterable {
         case .lyrics: "quote.bubble"
         case .scrobble: "chart.bar"
         case .storage: "arrow.down.circle"
+        case .downtify: "square.and.arrow.down"
         }
     }
     @MainActor @ViewBuilder var view: some View {
@@ -32,6 +34,7 @@ enum SettingsPage: String, CaseIterable {
         case .lyrics: LyricsSettings()
         case .scrobble: ScrobbleSettings()
         case .storage: StorageSettings()
+        case .downtify: DowntifySettings()
         }
     }
 }
@@ -165,11 +168,11 @@ private struct AudioSettings: View {
 
 private struct LookSettings: View {
     @AppStorage("appearance") private var appearance = 2
-    @AppStorage("accent") private var accent = 0
+    @AppStorage("accent") private var accent = 4
     @AppStorage("accentHex") private var hex = "#22C5A8"
     @AppStorage("filledCover") private var filled = false
     @AppStorage("showStars") private var showStars = true
-    @AppStorage("showBadge") private var showBadge = true
+    @AppStorage("showBadge") private var showBadge = false
     @AppStorage("keepAwake") private var keepAwake = false
     @AppStorage("compactGrid") private var compact = false
 
@@ -205,13 +208,13 @@ private struct LookSettings: View {
 }
 
 private struct LyricsSettings: View {
-    @AppStorage("lyricsSize") private var size = 24.0
+    @AppStorage("lyricsSize") private var size = 30.0
     @AppStorage("onlineLyrics") private var online = false
     var body: some View {
         Form {
             Section("Schriftgröße") {
-                Text("So groß erscheint der Songtext").font(.system(size: size, weight: .bold)).foregroundStyle(.tint)
-                Slider(value: $size, in: 16...36, step: 2) { Text("Schriftgröße") } minimumValueLabel: { Text("A").font(.caption) } maximumValueLabel: { Text("A").font(.title2) }
+                Text("So groß erscheint der Songtext").font(.system(size: size, weight: .heavy)).foregroundStyle(.tint)
+                Slider(value: $size, in: 18...40, step: 2) { Text("Schriftgröße") } minimumValueLabel: { Text("A").font(.caption) } maximumValueLabel: { Text("A").font(.title2) }
             }
             Section { Toggle("Fehlende Texte online suchen", isOn: $online) } footer: {
                 Text("Hat dein Server keinen Text, fragt die App bei lrclib.net nach. Dabei werden Titel, Interpret, Album und Länge übertragen.")

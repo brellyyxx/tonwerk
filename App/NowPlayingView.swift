@@ -4,12 +4,65 @@ import SwiftUI
 struct RoutePicker: UIViewRepresentable {
     func makeUIView(context: Context) -> AVRoutePickerView {
         let view = AVRoutePickerView()
-        view.tintColor = .white
-        view.activeTintColor = .white
+        // Nur die Tippfläche; das Symbol zeichnet der Player selbst.
+        view.tintColor = .clear
+        view.activeTintColor = .clear
         view.prioritizesVideoDevices = false
         return view
     }
     func updateUIView(_ view: AVRoutePickerView, context: Context) {}
+}
+
+/// Schmale Zeitleiste mit kleinem Knopf. Ziehen beginnt überall auf der Leiste, nicht nur am Knopf.
+private struct SeekBar: UIViewRepresentable {
+    var position, duration: Double
+    var scrub: (Double) -> Void
+    var commit: (Double) -> Void
+
+    final class Bar: UISlider {
+        var scrub: (Double) -> Void = { _ in }
+        var commit: (Double) -> Void = { _ in }
+        private var origin: (x: CGFloat, value: Float)?
+
+        override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+            origin = (touch.location(in: self).x, value)
+            return true
+        }
+        override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+            guard let origin else { return false }
+            value = origin.value + Float((touch.location(in: self).x - origin.x) / max(bounds.width, 1)) * maximumValue
+            scrub(Double(value))
+            return true
+        }
+        override func endTracking(_ touch: UITouch?, with event: UIEvent?) { finish() }
+        override func cancelTracking(with event: UIEvent?) { finish() }
+        private func finish() {
+            if let origin, origin.value != value { commit(Double(value)) }
+            origin = nil
+        }
+        override func accessibilityIncrement() { commit(min(Double(value) + 10, Double(maximumValue))) }
+        override func accessibilityDecrement() { commit(max(Double(value) - 10, 0)) }
+        override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { bounds.insetBy(dx: 0, dy: -10).contains(point) }
+    }
+
+    func makeUIView(context: Context) -> Bar {
+        let bar = Bar()
+        let size = CGSize(width: 14, height: 14)
+        bar.setThumbImage(UIGraphicsImageRenderer(size: size).image { c in
+            UIColor.white.setFill()
+            c.cgContext.fillEllipse(in: CGRect(origin: .zero, size: size))
+        }, for: .normal)
+        bar.minimumTrackTintColor = UIColor(Theme.current)
+        bar.maximumTrackTintColor = .white.withAlphaComponent(0.35)
+        bar.accessibilityLabel = "Position"
+        return bar
+    }
+    func updateUIView(_ bar: Bar, context: Context) {
+        (bar.scrub, bar.commit) = (scrub, commit)
+        bar.maximumValue = Float(max(duration, 1))
+        if !bar.isTracking { bar.value = Float(position) }
+        bar.accessibilityValue = time(position)
+    }
 }
 
 /// Füllt den Bildschirm mit den weich verlaufenden Farben des Covers.
@@ -23,7 +76,7 @@ private struct Backdrop: View {
                 // Bewusst gestreckt: So laufen die Farben von oben nach unten wie im Cover.
                 Image(uiImage: image).resizable().blur(radius: 55, opaque: true).saturation(1.25).transition(.opacity)
             }
-            LinearGradient(colors: [.black.opacity(0.2), .black.opacity(0.42)], startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: [.black.opacity(0.22), .black.opacity(0.3)], startPoint: .top, endPoint: .bottom)
         }
         .animation(.easeInOut(duration: 0.6), value: image)
         .task(id: id) {
@@ -44,7 +97,7 @@ struct NowPlayingView: View {
     @State private var showEqualizer = false
     @AppStorage("filledCover") private var filledSetting = false
     @AppStorage("showStars") private var showStars = true
-    @AppStorage("showBadge") private var showBadge = true
+    @AppStorage("showBadge") private var showBadge = false
     @AppStorage("keepAwake") private var keepAwake = false
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.dismiss) private var dismiss
@@ -81,21 +134,23 @@ struct NowPlayingView: View {
         let cover = Cover(id: song.coverArt, large: true, symbol: song.isRadio ? "antenna.radiowaves.left.and.right" : "music.note", radius: filled ? 0 : 16)
         return VStack(spacing: 0) {
             Button { dismiss() } label: {
-                Image(systemName: "chevron.down").font(.body.bold()).frame(width: 44, height: 44).background(.black.opacity(0.28), in: .circle)
+                Image(systemName: "chevron.down").font(.body.bold()).frame(width: 40, height: 40).background(.black.opacity(0.28), in: .circle)
             }
             .buttonStyle(.plain).accessibilityLabel("Player schließen")
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Spacer(minLength: 12)
-            if !filled {
-                cover.frame(maxWidth: 460).shadow(color: .black.opacity(0.4), radius: 26, y: 14).padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, -8).padding(.top, 6)
+            if filled { Spacer(minLength: 8) } else {
+                cover.frame(maxWidth: 460).shadow(color: .black.opacity(0.35), radius: 22, y: 10).padding(.horizontal, 9).padding(.top, 8).padding(.bottom, 16)
                     .scaleEffect(player.isPlaying ? 1 : 0.94).animation(.spring(duration: 0.45), value: player.isPlaying)
-                Spacer(minLength: 16)
             }
             details(song)
-            controls.padding(.top, 14)
-            extras(song).padding(.top, 22).padding(.bottom, 8)
+            gap(filled)
+            if !song.isRadio { timeline }
+            gap(filled)
+            controls
+            gap(filled)
+            extras(song).padding(.bottom, 16)
         }
-        .padding(.horizontal, 26)
+        .padding(.horizontal, 28)
         .frame(maxWidth: 620).frame(maxWidth: .infinity)
         .background(alignment: .top) {
             if filled {
@@ -108,54 +163,51 @@ struct NowPlayingView: View {
         .foregroundStyle(.white)
     }
 
+    /// Randlos gehört der freie Platz dem Cover, sonst verteilt er sich zwischen den Bedienelementen.
+    @ViewBuilder private func gap(_ filled: Bool) -> some View {
+        if filled { Color.clear.frame(height: 20) } else { Spacer(minLength: 4) }
+    }
+
     private func details(_ song: Song) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .bottom) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(song.title).font(.title2.bold()).accessibilityIdentifier("nowTitle")
-                    Text(song.artist ?? "").font(.body.weight(.medium)).opacity(0.75)
-                    if let album = song.album { Text(album).font(.body.weight(.medium)).opacity(0.75) }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(song.title).font(.title2.weight(.heavy)).accessibilityIdentifier("nowTitle")
+                    Text(song.artist ?? "").font(.subheadline.weight(.medium)).opacity(0.75)
+                    if let album = song.album { Text(album).font(.subheadline.weight(.medium)).opacity(0.75) }
                 }
                 .lineLimit(1)
                 Spacer()
-                if !song.isRadio { Heart(id: song.id, server: song.starred, song: song) }
+                if !song.isRadio { Heart(id: song.id, server: song.starred, song: song).opacity(0.8) }
             }
             HStack {
-                if showStars, !song.isRadio { Stars(id: song.id, server: song.userRating).opacity(0.8).padding(.leading, -4) }
+                if showStars, !song.isRadio { Stars(id: song.id, server: song.userRating, gap: 12).opacity(0.6).padding(.leading, 4) }
                 Spacer()
                 if showBadge {
-                    Button { showEqualizer = true } label: {
-                        HStack(spacing: 5) { Text(song.qualityLabel); Image(systemName: "slider.vertical.3") }
-                            .font(.caption2.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 6).background(.white.opacity(0.16), in: .capsule)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Equalizer, \(song.qualityLabel)").accessibilityIdentifier("equalizer")
+                    Text(song.qualityLabel).font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 10).padding(.vertical, 6).background(.white.opacity(0.16), in: .capsule)
                 }
             }
-            if !song.isRadio {
-                let position = scrub ?? player.position
-                VStack(spacing: 0) {
-                    Slider(value: Binding { min(position, max(player.duration, 1)) } set: { scrub = $0 }, in: 0...max(player.duration, 1)) { editing in
-                        if !editing, let target = scrub { player.seek(target); scrub = nil }
-                    }
-                    .accessibilityLabel("Position")
-                    .accessibilityValue(time(position))
-                    HStack {
-                        Text(time(position)).accessibilityIdentifier("elapsed")
-                        Spacer()
-                        Text("−" + time(player.duration - position))
-                    }
-                    .font(.footnote.monospaced()).opacity(0.7)
-                }
+        }
+    }
+
+    private var timeline: some View {
+        let position = min(scrub ?? player.position, max(player.duration, 1))
+        return VStack(spacing: 8) {
+            SeekBar(position: position, duration: player.duration) { scrub = $0 } commit: { player.seek($0); scrub = nil }.frame(height: 30)
+            HStack {
+                Text(time(position)).accessibilityIdentifier("elapsed")
+                Spacer()
+                Text("−" + time(player.duration - position))
             }
+            .font(.caption.monospaced()).opacity(0.65)
         }
     }
 
     private var controls: some View {
         HStack {
             Button { player.toggleShuffle() } label: { Image(systemName: "shuffle").font(.title3.weight(.semibold)).frame(width: 44, height: 44) }
-                .opacity(player.isShuffled ? 1 : 0.55)
-                .overlay(alignment: .bottom) { if player.isShuffled { Circle().frame(width: 4, height: 4) } }
+                .foregroundStyle(player.isShuffled ? Theme.current : .white.opacity(0.8))
                 .accessibilityLabel("Zufallswiedergabe").accessibilityValue(player.isShuffled ? "ein" : "aus")
             Spacer()
             Button { player.back() } label: { Image(systemName: "backward.fill").font(.largeTitle).frame(width: 56, height: 56) }.accessibilityLabel("Zurück")
@@ -169,8 +221,7 @@ struct NowPlayingView: View {
                 .accessibilityLabel("Weiter").accessibilityIdentifier("skip")
             Spacer()
             Button { player.cycleRepeat() } label: { Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat").font(.title3.weight(.semibold)).frame(width: 44, height: 44) }
-                .opacity(player.repeatMode == .off ? 0.55 : 1)
-                .overlay(alignment: .bottom) { if player.repeatMode != .off { Circle().frame(width: 4, height: 4) } }
+                .foregroundStyle(player.repeatMode == .off ? .white.opacity(0.8) : Theme.current)
                 .accessibilityLabel("Wiederholen").accessibilityValue(player.repeatMode == .off ? "aus" : player.repeatMode == .one ? "Titel" : "alle")
         }
         .buttonStyle(.plain)
@@ -178,22 +229,25 @@ struct NowPlayingView: View {
 
     private func extras(_ song: Song) -> some View {
         HStack {
-            RoutePicker().frame(width: 44, height: 44).accessibilityLabel("Ausgabegerät")
+            ZStack { Image(systemName: "hifispeaker.fill").accessibilityHidden(true); RoutePicker() }
+                .frame(width: 44, height: 44).accessibilityLabel("Ausgabegerät")
             Spacer()
             Button("Warteschlange", systemImage: "list.bullet") { showQueue = true }.frame(width: 44, height: 44)
             Spacer()
             Button("Songtext", systemImage: "quote.bubble") { showLyrics = true }.frame(width: 44, height: 44).disabled(song.isRadio)
             Spacer()
-            Menu {
-                if player.sleepDate != nil || player.sleepAtEnd { Button("Ausschalten", role: .destructive) { player.sleepDate = nil; player.sleepAtEnd = false } }
-                Button("Am Ende des Titels") { player.sleepDate = nil; player.sleepAtEnd = true }
-                ForEach([15, 30, 45, 60, 90], id: \.self) { m in
-                    Button("\(m) Minuten") { player.sleepAtEnd = false; player.sleepDate = .now.addingTimeInterval(Double(m) * 60) }
+            Menu("Mehr", systemImage: "ellipsis") {
+                Button("Equalizer", systemImage: "slider.vertical.3") { showEqualizer = true }
+                Menu("Schlaftimer", systemImage: player.sleepDate != nil || player.sleepAtEnd ? "moon.zzz.fill" : "moon.zzz") {
+                    if player.sleepDate != nil || player.sleepAtEnd { Button("Ausschalten", role: .destructive) { player.sleepDate = nil; player.sleepAtEnd = false } }
+                    Button("Am Ende des Titels") { player.sleepDate = nil; player.sleepAtEnd = true }
+                    ForEach([15, 30, 45, 60, 90], id: \.self) { m in
+                        Button("\(m) Minuten") { player.sleepAtEnd = false; player.sleepDate = .now.addingTimeInterval(Double(m) * 60) }
+                    }
                 }
-            } label: { Label("Schlaftimer", systemImage: player.sleepDate != nil || player.sleepAtEnd ? "moon.zzz.fill" : "moon.zzz") }
-                .frame(width: 44, height: 44)
-            Spacer()
-            Menu("Mehr", systemImage: "ellipsis") { SongMenu(song: song) }.frame(width: 44, height: 44).disabled(song.isRadio)
+                if !song.isRadio { Divider(); SongMenu(song: song) }
+            }
+            .frame(width: 44, height: 44)
         }
         .labelStyle(.iconOnly).font(.title3.weight(.semibold)).opacity(0.8)
     }
@@ -243,12 +297,21 @@ struct QueueView: View {
 
 struct LyricsView: View {
     @State private var player = Player.shared
-    @AppStorage("lyricsSize") private var size = 24.0
+    @State private var browsing = false
+    @AppStorage("lyricsSize") private var size = 30.0
 
     var body: some View {
         if let song = player.song {
             VStack(spacing: 0) {
-                Text(song.title).font(.headline).lineLimit(1).padding(.top, 24).padding(.bottom, 8)
+                VStack(spacing: 1) {
+                    Text(song.title).font(.subheadline.bold())
+                    Text(song.artist ?? "").font(.caption).foregroundStyle(.secondary)
+                }
+                .lineLimit(1).padding(.horizontal, 28).padding(.top, 14).padding(.bottom, 12)
+                .frame(maxWidth: .infinity)
+                .background(.white.opacity(0.1))
+                .overlay(alignment: .bottom) { Rectangle().fill(.white.opacity(0.15)).frame(height: 0.5) }
+                .accessibilityElement(children: .combine).accessibilityIdentifier("lyricsTitle")
                 Loader { try await LyricsSource.load(song) } content: { lyrics in
                     if let lyrics, let lines = lyrics.line, !lines.isEmpty { text(lines, lyrics) } else {
                         ContentUnavailableView("Kein Songtext", systemImage: "quote.bubble", description: Text("Für diesen Titel wurde kein Text gefunden. Die Online-Suche kannst du unter Einstellungen → Songtexte einschalten."))
@@ -256,7 +319,10 @@ struct LyricsView: View {
                 }
                 .id(song.id)
             }
-            .presentationDetents([.medium, .large])
+            .environment(\.colorScheme, .dark).foregroundStyle(.white)
+            .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+            .presentationContentInteraction(.scrolls).presentationCornerRadius(12)
+            .presentationBackground { Backdrop(id: song.coverArt).overlay(.black.opacity(0.4)) }
         }
     }
 
@@ -266,21 +332,33 @@ struct LyricsView: View {
         let active = lyrics.synced ? lines.lastIndex { Double($0.start ?? 0) <= now } : nil
         return ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: size * 0.95) {
                     ForEach(lines.indices, id: \.self) { i in
+                        let ahead = i - (active ?? 0), clear = browsing || !lyrics.synced
                         Button { player.seek(Double((lines[i].start ?? 0) - (lyrics.offset ?? 0)) / 1000) } label: {
                             Text(lines[i].value.isEmpty ? "♪" : lines[i].value)
-                                .font(.system(size: size, weight: i == active ? .bold : .semibold))
-                                .foregroundStyle(i == active ? AnyShapeStyle(.tint) : lyrics.synced ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                                .font(.system(size: i == active ? size * 1.28 : size, weight: .heavy))
+                                .foregroundStyle(i == active ? Theme.current : .white.opacity(clear ? 0.85 : ahead < 0 ? 0.35 : 0.6))
                                 .multilineTextAlignment(.leading)
                         }
+                        // Je weiter weg, desto unschärfer. Beim Blättern bleibt alles lesbar.
+                        .blur(radius: clear || i == active ? 0 : min(Double(max(abs(ahead) - 1, 0)) * 0.8, 3))
                         .buttonStyle(.plain).disabled(!lyrics.synced)
                         .accessibilityIdentifier(i == active ? "activeLyric" : "")
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading).padding(24)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 25).padding(.top, 24).padding(.bottom, lyrics.synced ? 320 : 40)
+                .animation(.easeInOut(duration: 0.35), value: active)
             }
-            .onChange(of: active, initial: true) { withAnimation { proxy.scrollTo(active ?? 0, anchor: .center) } }
+            .onScrollPhaseChange { _, phase in if phase == .interacting { browsing = true } }
+            .task(id: "\(browsing) \(active ?? -1)") {
+                if browsing {
+                    // Nach dem Blättern erst wieder folgen, wenn eine Weile Ruhe ist.
+                    try? await Task.sleep(for: .seconds(3))
+                    if !Task.isCancelled { withAnimation { browsing = false } }
+                } else { withAnimation(.easeInOut(duration: 0.35)) { proxy.scrollTo(active ?? 0, anchor: UnitPoint(x: 0.5, y: 0.18)) } }
+            }
         }
     }
 }

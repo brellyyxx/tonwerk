@@ -38,6 +38,7 @@ jobs:
         run: |
           xcrun xcresulttool export attachments --path result.xcresult --output-path shots || true
           cp "$RUNNER_TEMP/navi/log.txt" shots/server.log || true
+          cp "$RUNNER_TEMP/navi/downtify.txt" shots/downtify.log || true
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shots, path: shots }

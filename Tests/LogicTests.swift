@@ -62,6 +62,19 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(History.top(["b", "a", "b", "c", "a", "b"], 2).map(\.key), ["b", "a"])
     }
 
+    func testDowntify() throws {
+        let raw: [String: Any] = ["song_id": "x1", "name": "Titel", "artists": ["A", "B"], "duration": 61, "extra": true]
+        let song = try XCTUnwrap(DowntifySong(raw))
+        XCTAssertEqual([song.id, song.title, song.artist], ["x1", "Titel", "A, B"])
+        XCTAssertEqual(song.raw["extra"] as? Bool, true)
+        XCTAssertNil(DowntifySong(["name": "ohne Kennung", "song_id": "", "url": ""]))
+        let job = try XCTUnwrap(DowntifyJob(["song": raw, "status": "downloading", "progress": 42.5]))
+        XCTAssertTrue(job.isActive)
+        XCTAssertEqual(job.progress, 0.425, accuracy: 0.001)
+        XCTAssertTrue(Downtify.isLink("https://open.spotify.com/track/1"))
+        XCTAssertFalse(Downtify.isLink("http"))
+    }
+
     func testLinksAndErrors() throws {
         let api = try API(address: " http://host:4533/music/ ", user: "a+b", password: "geheim")
         let link = api.link("search3", [("query", "AC/DC & c++")]).absoluteString

@@ -12,6 +12,12 @@ enum Theme {
         ("Türkis", Color(red: 0.13, green: 0.77, blue: 0.66)), ("Blau", .blue), ("Violett", .purple),
         ("Pink", .pink), ("Orange", .orange), ("Grün", .green),
     ]
+    static func color(_ accent: Int, _ hex: String) -> Color { accents.indices.contains(accent) ? accents[accent].color : Color(hex: hex) }
+    /// Für den Player, der seine eigene Tönung setzt.
+    static var current: Color {
+        let d = UserDefaults.standard
+        return color(d.object(forKey: "accent") as? Int ?? 4, d.string(forKey: "accentHex") ?? "")
+    }
 }
 
 extension Color {
@@ -30,7 +36,7 @@ extension Color {
 struct TonwerkApp: App {
     @UIApplicationDelegateAdaptor private var delegate: AppDelegate
     @Environment(\.scenePhase) private var phase
-    @AppStorage("accent") private var accent = 0
+    @AppStorage("accent") private var accent = 4
     @AppStorage("accentHex") private var hex = "#22C5A8"
     @AppStorage("appearance") private var appearance = 2
     @State private var store = Store.shared
@@ -40,7 +46,7 @@ struct TonwerkApp: App {
             Group {
                 if store.api == nil { LoginView() } else { RootView() }
             }
-            .tint(Theme.accents.indices.contains(accent) ? Theme.accents[accent].color : Color(hex: hex))
+            .tint(Theme.color(accent, hex))
             .preferredColorScheme(appearance == 0 ? nil : appearance == 1 ? .light : .dark)
         }
         .onChange(of: phase) { if phase == .background { Player.shared.save() } }
@@ -116,7 +122,7 @@ struct RootView: View {
 enum Route: Hashable {
     case album(String), artist(String), playlist(Playlist), smart(UUID), genre(String)
     case albumList(String, String), allAlbums, artists, songs, favorites, genres, playlists, radios, downloads
-    case settings(SettingsPage), equalizer, homeEditor, stats
+    case downtify(String), settings(SettingsPage), equalizer, homeEditor, stats
 }
 
 /// Navigation mit Mini-Player über der Tab-Leiste.
@@ -140,6 +146,7 @@ struct Page<Content: View>: View {
                 case .playlists: PlaylistsView()
                 case .radios: RadiosView()
                 case .downloads: DownloadsView()
+                case .downtify(let link): DowntifyResults(text: link).navigationTitle("Downtify").navigationBarTitleDisplayMode(.inline)
                 case .settings(let page): page.view.navigationTitle(page.rawValue).navigationBarTitleDisplayMode(.inline)
                 case .equalizer: EqualizerView()
                 case .homeEditor: HomeEditor().navigationTitle("Startseite").navigationBarTitleDisplayMode(.inline)

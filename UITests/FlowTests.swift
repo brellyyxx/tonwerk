@@ -63,7 +63,8 @@ final class FlowTests: XCTestCase {
             app.buttons["miniPlayer"].tap()
             waitFor(app.staticTexts["nowTitle"])
             assertAdvances("\(album) spielt nicht")
-            app.buttons["equalizer"].tap()
+            app.buttons["Mehr"].firstMatch.tap()
+            app.buttons["Equalizer"].firstMatch.tap()
             waitFor(app.staticTexts["Wirkt auf den laufenden Titel."])
             shot("08-equalizer")
             app.buttons["Fertig"].tap()
@@ -120,6 +121,47 @@ final class FlowTests: XCTestCase {
         XCTAssertFalse(app.alerts.firstMatch.exists)
     }
 
+    /// Echter Downtify-Server. Suche und Download hängen von YouTube ab, deshalb sind nur Anmeldung und Bedienung Pflicht.
+    func testZZDowntify() throws {
+        continueAfterFailure = false
+        app.launchArguments = ["-offlineMode", "NO"]
+        app.launch()
+        app.tabBars.buttons["Einstellungen"].tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Downtify'")).firstMatch.tap()
+        let address = app.textFields["downtifyAddress"]
+        waitFor(address)
+        address.tap(); address.typeText("http://127.0.0.1:8000")
+        app.textFields["Benutzername"].tap(); app.textFields["Benutzername"].typeText("admin")
+        app.secureTextFields.firstMatch.tap(); app.secureTextFields.firstMatch.typeText("falsch")
+        app.buttons["Verbinden"].tap()
+        waitFor(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Downtify lehnt'")).firstMatch)
+        app.secureTextFields.firstMatch.tap()
+        app.secureTextFields.firstMatch.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 10) + "downtify")
+        app.buttons["Verbinden"].tap()
+        let later = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Not Now"]
+        if later.waitForExistence(timeout: 5) { later.tap() }
+        waitFor(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Verbunden'")).firstMatch); shot("20-downtify")
+
+        app.tabBars.buttons["Suche"].tap()
+        app.buttons["Downtify"].firstMatch.tap(); sleep(1); shot("21-leer")
+        app.searchFields.firstMatch.tap(); app.searchFields.firstMatch.typeText("Kevin MacLeod Monkeys Spinning Monkeys")
+        let load = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Laden: '")).firstMatch
+        let found = load.waitForExistence(timeout: 60)
+        shot("22-treffer")
+        try XCTSkipUnless(found, "YouTube-Suche liefert auf dem CI-Rechner nichts")
+        load.tap(); sleep(3); shot("23-laden")
+        app.buttons["Clear text"].firstMatch.tap()
+        waitFor(app.staticTexts["Warteschlange"])
+        let done = app.staticTexts["Fertig"].waitForExistence(timeout: 150)
+        shot("24-warteschlange")
+        try XCTSkipUnless(done, "YouTube-Download auf dem CI-Rechner nicht möglich")
+        // Der Titel muss danach in Navidrome auftauchen.
+        app.buttons["Mediathek"].firstMatch.tap()
+        sleep(10)
+        app.searchFields.firstMatch.tap(); app.searchFields.firstMatch.typeText("Monkeys")
+        waitFor(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Monkeys Spinning'")).firstMatch, 30); shot("25-mediathek")
+    }
+
     func testFlow() {
         continueAfterFailure = false
         app.launch()
@@ -145,8 +187,10 @@ final class FlowTests: XCTestCase {
         shot("03-player")
 
         app.buttons["Songtext"].tap()
-        waitFor(app.buttons["activeLyric"]); shot("04-songtext")
-        app.swipeDown(velocity: .fast)
+        waitFor(app.buttons["activeLyric"]); sleep(1); shot("04-songtext")
+        let title = app.descendants(matching: .any)["lyricsTitle"].firstMatch
+        title.swipeUp(velocity: .fast); sleep(1); shot("09-songtext-gross")
+        for _ in 1...3 where title.exists { title.swipeDown(velocity: .fast); sleep(1) }
         waitFor(app.buttons["Warteschlange"])
         app.buttons["Warteschlange"].tap()
         waitFor(app.navigationBars["Warteschlange"]); sleep(1); shot("05-warteschlange")

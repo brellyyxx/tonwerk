@@ -231,7 +231,24 @@ struct SearchView: View {
     @State private var query = ""
     @State private var hits: Payload.Mixed?
     @State private var store = Store.shared
+    @State private var downtify = Downtify.shared
+    @AppStorage("searchDowntify") private var remote = false
     var body: some View {
+        Group {
+            if remote, downtify.account != nil { DowntifySearch(query: query) } else { local }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if downtify.account != nil {
+                Picker("Quelle", selection: $remote) { Text("Mediathek").tag(false); Text("Downtify").tag(true) }
+                    .pickerStyle(.segmented).padding(.horizontal).padding(.vertical, 8).background(.bar)
+            }
+        }
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: remote && downtify.account != nil ? "Titel suchen oder Link einfügen" : "Suchen")
+        .autocorrectionDisabled().textInputAutocapitalization(.never)
+        .navigationTitle("Suche")
+    }
+
+    private var local: some View {
         MixedResults(artists: hits?.artist ?? [], albums: hits?.album ?? [], songs: hits?.song ?? [])
             .overlay {
                 if query.isEmpty {
@@ -240,9 +257,6 @@ struct SearchView: View {
                     ContentUnavailableView.search(text: query)
                 }
             }
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Suchen")
-            .autocorrectionDisabled()
-            .navigationTitle("Suche")
             .task(id: query) {
                 let text = query.trimmingCharacters(in: .whitespaces)
                 guard !text.isEmpty else { hits = nil; return }

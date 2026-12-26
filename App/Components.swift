@@ -42,10 +42,11 @@ func time(_ seconds: Double) -> String {
 struct Stars: View {
     var id: String
     var server: Int?
+    var gap: CGFloat = 2
     @State private var store = Store.shared
     var body: some View {
         let rating = store.rating(id, server)
-        HStack(spacing: 2) {
+        HStack(spacing: gap) {
             ForEach(1...5, id: \.self) { n in
                 Button { store.setRating(n == rating ? 0 : n, id) } label: {
                     Image(systemName: n <= rating ? "star.fill" : "star").padding(4)
