@@ -340,6 +340,42 @@ struct GlassMenu<Content: View, Label: View>: View {
     }
 }
 
+/// Auswahlliste für Formulare, wie `Picker`, nur mit Glasbox.
+struct GlassPicker<Value: Hashable>: View {
+    var title: String
+    @Binding var selection: Value
+    var options: [(value: Value, name: String)]
+    /// Nur den gewählten Wert zeigen, für mehrere Auswahlen in einer Zeile.
+    var compact: Bool
+    @State private var open = false
+
+    init(_ title: String, selection: Binding<Value>, options: [(value: Value, name: String)], compact: Bool = false) {
+        self.title = title
+        _selection = selection
+        self.options = options
+        self.compact = compact
+    }
+
+    var body: some View {
+        let current = options.first { $0.value == selection }?.name ?? ""
+        Button { open = true } label: {
+            HStack {
+                if !compact { Text(title); Spacer(minLength: 12) }
+                HStack(spacing: 5) {
+                    Text(current).multilineTextAlignment(.trailing)
+                    Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold))
+                }
+                .foregroundStyle(compact ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                .glassMenu(isPresented: $open) {
+                    ForEach(options, id: \.value) { option in GlassChoice(option.name, on: option.value == selection) { selection = option.value } }
+                }
+            }
+            .frame(minHeight: compact ? 36 : nil).contentShape(.rect)
+        }
+        .buttonStyle(.plain).accessibilityLabel(title).accessibilityValue(current)
+    }
+}
+
 /// Tippen geht eine Seite zurück, Halten zeigt alle Seiten dahinter.
 struct BackButton: View {
     @Binding var path: [Route]

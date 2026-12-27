@@ -86,10 +86,7 @@ private struct ServerSettings: View {
             }
             Section {
                 if folders.count > 1 {
-                    Picker("Bibliothek", selection: $store.library) {
-                        Text("Alle").tag(0)
-                        ForEach(folders) { Text($0.name).tag($0.id) }
-                    }
+                    GlassPicker("Bibliothek", selection: $store.library, options: [(value: 0, name: "Alle")] + folders.map { (value: $0.id, name: $0.name) })
                 }
                 Button(scan ?? "Mediathek neu einlesen") { startScan() }.disabled(scan != nil || store.isOffline)
             } header: { Text("Mediathek") } footer: { Text("Sucht auf dem Server nach neuer Musik. Dafür braucht dein Benutzer Adminrechte.") }
@@ -133,7 +130,7 @@ private struct QualityPicker: View {
         _value = AppStorage(wrappedValue: standard, key)
     }
     var body: some View {
-        Picker(title, selection: $value) { ForEach(Quality.allCases) { Text($0.label).tag($0.rawValue) } }
+        GlassPicker(title, selection: $value, options: Quality.allCases.map { ($0.rawValue, $0.label) })
     }
 }
 
@@ -152,7 +149,7 @@ private struct AudioSettings: View {
             } header: { Text("Streaming-Qualität") } footer: { Text("Gilt ab dem nächsten Titel. Formate, die iOS nicht abspielt (z. B. Opus), wandelt der Server in MP3 um.") }
             Section("Klang") {
                 NavigationLink(value: Route.equalizer) { LabeledContent("Equalizer", value: eq.isOn ? eq.preset : "Aus") }
-                Picker("Lautstärke angleichen", selection: $gainMode) { Text("Aus").tag(0); Text("Pro Titel").tag(1); Text("Pro Album").tag(2) }
+                GlassPicker("Lautstärke angleichen", selection: $gainMode, options: [(0, "Aus"), (1, "Pro Titel"), (2, "Pro Album")])
                     .onChange(of: gainMode) { player.refreshVolume() }
             }
             Section {
@@ -166,7 +163,7 @@ private struct AudioSettings: View {
             Section {
                 Toggle(isOn: $player.autoMix) { Text("AutoMix"); Text("Spielt am Ende der Warteschlange ähnliche Titel weiter") }
                 Toggle("Nach Anrufen fortsetzen", isOn: $resume)
-                Picker("Tasten auf dem Sperrbildschirm", selection: $skipButtons) { Text("Titel wechseln").tag(false); Text("15 s springen").tag(true) }
+                GlassPicker("Tasten auf dem Sperrbildschirm", selection: $skipButtons, options: [(false, "Titel wechseln"), (true, "15 s springen")])
                     .onChange(of: skipButtons) { player.configureRemote() }
             } header: { Text("Verhalten") }
         }

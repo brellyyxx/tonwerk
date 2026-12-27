@@ -159,12 +159,9 @@ struct EqualizerView: View {
         Form {
             Section {
                 Toggle("Equalizer", isOn: $eq.isOn)
-                Picker("Voreinstellung", selection: Binding { eq.preset } set: { name in
+                GlassPicker("Voreinstellung", selection: Binding { eq.preset } set: { name in
                     if let p = Equalizer.presets.first(where: { $0.name == name }) { eq.gains = p.gains }
-                }) {
-                    ForEach(Equalizer.presets, id: \.name) { Text($0.name).tag($0.name) }
-                    if eq.preset == "Eigene" { Text("Eigene").tag("Eigene") }
-                }
+                }, options: (Equalizer.presets.map(\.name) + (eq.preset == "Eigene" ? ["Eigene"] : [])).map { ($0, $0) })
             } footer: {
                 if eq.isOn, player.isPlaying {
                     TimelineView(.periodic(from: .now, by: 1)) { _ in

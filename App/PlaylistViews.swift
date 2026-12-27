@@ -169,11 +169,11 @@ struct SmartEditor: View {
                     Picker("Verknüpfung", selection: $playlist.matchAll) { Text("Alle Regeln").tag(true); Text("Eine Regel").tag(false) }.pickerStyle(.segmented)
                     ForEach($playlist.rules) { $rule in
                         VStack(alignment: .leading) {
-                            HStack {
-                                Picker("Feld", selection: $rule.field) { ForEach(SmartRule.Field.allCases, id: \.self) { Text($0.rawValue) } }
-                                Picker("Bedingung", selection: $rule.op) { ForEach(rule.field.ops, id: \.self) { Text($0.rawValue) } }
+                            HStack(spacing: 20) {
+                                GlassPicker("Feld", selection: $rule.field, options: SmartRule.Field.allCases.map { ($0, $0.rawValue) }, compact: true)
+                                GlassPicker("Bedingung", selection: $rule.op, options: rule.field.ops.map { ($0, $0.rawValue) }, compact: true)
                             }
-                            .labelsHidden().fixedSize()
+                            .fixedSize()
                             if rule.field != .starred {
                                 TextField("Wert", text: $rule.value).keyboardType(rule.field.isText ? .default : .decimalPad)
                             }
@@ -184,7 +184,7 @@ struct SmartEditor: View {
                     Button("Regel hinzufügen", systemImage: "plus") { playlist.rules.append(SmartRule()) }
                 }
                 Section {
-                    Picker("Sortierung", selection: $playlist.sort) { ForEach(SmartPlaylist.Sort.allCases, id: \.self) { Text($0.rawValue) } }
+                    GlassPicker("Sortierung", selection: $playlist.sort, options: SmartPlaylist.Sort.allCases.map { ($0, $0.rawValue) })
                     LabeledContent("Höchstens") {
                         TextField("Kein Limit", value: $playlist.limit, format: .number).keyboardType(.numberPad).multilineTextAlignment(.trailing)
                     }
