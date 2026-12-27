@@ -21,50 +21,61 @@ private struct FatSlider: UIViewRepresentable {
     /// Schrittweite für VoiceOver.
     var step: Double
     var spoken: String
+    /// Abstand des Balkens zum Rand. Greifbar ist auch der Bereich daneben.
+    var inset: CGFloat = 0
+    /// Antippen springt an die Stelle.
+    var jumps = false
     var scrub: (Double) -> Void
     var commit: (Double) -> Void
 
     final class Bar: UISlider, UIGestureRecognizerDelegate {
         var step = 1.0
+        var inset: CGFloat = 0
+        var jumps = false
         var scrub: (Double) -> Void = { _ in }
         var commit: (Double) -> Void = { _ in }
-        private var origin: (x: CGFloat, value: Float)?
+        private(set) var origin: (point: CGPoint, value: Float)?
+        private var moved = false
 
         /// Erkennt jede Berührung sofort, damit die Wischgeste zum Schließen des Players sie nicht wegnimmt.
         func claimTouches() {
-            let hold = UILongPressGestureRecognizer()
+            let hold = UILongPressGestureRecognizer(target: self, action: #selector(held))
             hold.minimumPressDuration = 0
-            hold.cancelsTouchesInView = false
             hold.delegate = self
             addGestureRecognizer(hold)
         }
         func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { true }
 
         override func trackRect(forBounds bounds: CGRect) -> CGRect {
-            let height: CGFloat = origin == nil ? 7 : 13
-            return CGRect(x: bounds.minX, y: bounds.midY - height / 2, width: bounds.width, height: height)
+            let height: CGFloat = origin == nil ? 9 : 16
+            return CGRect(x: inset, y: bounds.midY - height / 2, width: bounds.width - 2 * inset, height: height)
         }
         private func resize() {
             setNeedsLayout()
             UIView.animate(withDuration: 0.2) { self.layoutIfNeeded() }
         }
-        override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
-            origin = (touch.location(in: self).x, value)
-            resize()
-            return true
-        }
-        override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
-            guard let origin else { return false }
-            value = origin.value + Float((touch.location(in: self).x - origin.x) / max(bounds.width, 1)) * maximumValue
-            scrub(Double(value))
-            return true
-        }
-        override func endTracking(_ touch: UITouch?, with event: UIEvent?) { finish() }
-        override func cancelTracking(with event: UIEvent?) { finish() }
-        private func finish() {
-            if let origin, origin.value != value { commit(Double(value)) }
-            origin = nil
-            resize()
+        // Die Berührung läuft allein über die Geste, nicht über den Regler von iOS.
+        override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool { false }
+        @objc private func held(_ hold: UILongPressGestureRecognizer) {
+            let point = hold.location(in: self), width = max(bounds.width - 2 * inset, 1)
+            switch hold.state {
+            case .began:
+                origin = (point, value)
+                moved = false
+                resize()
+            case .changed:
+                guard let origin else { return }
+                if hypot(point.x - origin.point.x, point.y - origin.point.y) > 5 { moved = true }
+                guard moved else { return }
+                value = origin.value + Float((point.x - origin.point.x) / width) * maximumValue
+                scrub(Double(value))
+            case .ended, .cancelled, .failed:
+                if jumps, !moved, hold.state == .ended { value = Float((point.x - inset) / width) * maximumValue }
+                if let origin, moved || origin.value != value { commit(Double(value)) }
+                origin = nil
+                resize()
+            default: break
+            }
         }
         override func accessibilityIncrement() { commit(min(Double(value) + step, Double(maximumValue))) }
         override func accessibilityDecrement() { commit(max(Double(value) - step, 0)) }
@@ -80,11 +91,13 @@ private struct FatSlider: UIViewRepresentable {
         return bar
     }
     func updateUIView(_ bar: Bar, context: Context) {
-        (bar.scrub, bar.commit, bar.step) = (scrub, commit, step)
+        (bar.scrub, bar.commit, bar.step, bar.inset, bar.jumps) = (scrub, commit, step, inset, jumps)
         bar.maximumValue = Float(total)
-        if !bar.isTracking { bar.value = Float(value) }
+        if bar.origin == nil { bar.value = Float(value) }
         bar.accessibilityValue = spoken
     }
+    /// Füllt den ganzen Rahmen. Sonst nimmt SwiftUI die schmale Eigenhöhe von UISlider und nur die wäre greifbar.
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: Bar, context: Context) -> CGSize? { proposal.replacingUnspecifiedDimensions() }
 }
 
 /// Systemlautstärke. iOS lässt Apps sie nur über den Regler einer MPVolumeView setzen, die dafür unsichtbar im Player liegt.
@@ -113,22 +126,22 @@ private struct FatSlider: UIViewRepresentable {
     }
 }
 
-/// Greifbar auf 56 Punkten Höhe, im Layout nur 28. Liegt vorn, damit Nachbarn nichts abfangen.
+/// Greifbar auf 68 Punkten Höhe, im Layout nur 36. Liegt vorn, damit Nachbarn nichts abfangen.
 private struct Grip: ViewModifier {
-    func body(content: Content) -> some View { content.frame(height: 56).padding(.vertical, -14).zIndex(1) }
+    func body(content: Content) -> some View { content.frame(height: 68).padding(.vertical, -16).zIndex(1) }
 }
 
 private struct VolumeBar: View {
     @State private var volume = SystemVolume.shared
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "speaker.fill").accessibilityHidden(true)
-            FatSlider(title: "Lautstärke", value: volume.level, total: 1, step: 0.0625, spoken: volume.level.formatted(.percent.precision(.fractionLength(0)))) { volume.set($0) } commit: { volume.set($0) }
-                .modifier(Grip())
-            Image(systemName: "speaker.wave.3.fill").accessibilityHidden(true)
-        }
-        .font(.footnote).foregroundStyle(.white.opacity(0.75))
-        .background { SystemVolume.Host().frame(width: 1, height: 1).opacity(0.01).allowsHitTesting(false).accessibilityHidden(true) }
+        FatSlider(title: "Lautstärke", value: volume.level, total: 1, step: 0.0625, spoken: volume.level.formatted(.percent.precision(.fractionLength(0))), inset: 32) { volume.set($0) } commit: { volume.set($0) }
+            .modifier(Grip())
+            .overlay {
+                HStack { Image(systemName: "speaker.fill"); Spacer(); Image(systemName: "speaker.wave.3.fill") }
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            }
+            .font(.footnote).foregroundStyle(.white.opacity(0.75))
+            .background { SystemVolume.Host().frame(width: 1, height: 1).opacity(0.01).allowsHitTesting(false).accessibilityHidden(true) }
     }
 }
 
@@ -179,7 +192,7 @@ private struct Timeline: View {
     var body: some View {
         let position = min(scrub ?? player.position, max(player.duration, 1))
         return VStack(spacing: 2) {
-            FatSlider(title: "Position", value: position, total: max(player.duration, 1), step: 10, spoken: time(position)) { scrub = $0 } commit: { player.seek($0); scrub = nil }
+            FatSlider(title: "Position", value: position, total: max(player.duration, 1), step: 10, spoken: time(position), jumps: true) { scrub = $0 } commit: { player.seek($0); scrub = nil }
                 .modifier(Grip())
             HStack {
                 Text(time(position)).accessibilityIdentifier("elapsed").frame(maxWidth: .infinity, alignment: .leading)

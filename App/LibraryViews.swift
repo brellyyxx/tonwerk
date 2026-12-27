@@ -322,7 +322,8 @@ struct SearchView: View {
     @AppStorage("searchDowntify") private var remote = false
     @FocusState private var focused: Bool
     var body: some View {
-        Group {
+        // ZStack statt Group: Eine Group reicht den Kopf an ihren Inhalt weiter. Baut der sich neu auf, verlöre das Suchfeld die Tastatur.
+        ZStack {
             if remote, downtify.account != nil { DowntifySearch(query: query) } else { local }
         }
         .scrollDismissesKeyboard(.immediately)
