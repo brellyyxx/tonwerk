@@ -48,7 +48,7 @@ BOOL TWPrepareBackdrop(CALayer *layer, CGFloat blur, CGFloat saturation, CGFloat
 }
 
 void TWBend(CALayer *layer, CGFloat radius, CGFloat depth, CGFloat shift, CGFloat zoom) {
-    enum { arc = 12, ringCount = 12, around = 4 * (arc + 1), vertexCount = around * ringCount + 1, faceCount = around * ringCount };
+    enum { arc = 12, ringCount = 12, around = 4 * (arc + 1), rows = 2 * (arc + 1), vertexCount = around * ringCount, faceCount = around * (ringCount - 1) + rows - 1 };
     // Anteil der Kantenbreite. Außen dicht, weil dort am stärksten gebogen wird, der erste Ring liegt knapp außerhalb.
     static const CGFloat steps[ringCount - 1] = { -0.08, 0, 0.06, 0.13, 0.21, 0.3, 0.4, 0.52, 0.66, 0.82, 1 };
 
@@ -57,7 +57,7 @@ void TWBend(CALayer *layer, CGFloat radius, CGFloat depth, CGFloat shift, CGFloa
     SEL make = NSSelectorFromString(@"meshTransformWithVertexCount:vertices:faceCount:faces:depthNormalization:");
     if (size.width < 2 || size.height < 2 || radius < 1 || ![type respondsToSelector:make]) return;
     radius = MIN(radius, MIN(size.width, size.height) / 2);
-    depth = MIN(depth, radius * 0.95);
+    depth = MIN(depth, radius * 0.9);
 
     TWVertex vertices[vertexCount];
     TWFace faces[faceCount];
@@ -69,8 +69,8 @@ void TWBend(CALayer *layer, CGFloat radius, CGFloat depth, CGFloat shift, CGFloa
         int corner = i / (arc + 1), step = i % (arc + 1);
         CGFloat angle = M_PI + M_PI_2 * (corner + (CGFloat)step / arc), dx = cos(angle), dy = sin(angle);
         for (int ring = 0; ring < ringCount; ring++) {
-            // Der letzte Ring sitzt auf dem Mittelpunkt der Ecke, innen bleibt alles unverzerrt.
-            CGFloat d = ring < ringCount - 1 ? steps[ring] * depth : radius;
+            // Der letzte Ring bleibt knapp vor dem Mittelpunkt der Ecke: Flächen mit zusammenfallenden Punkten zeichnet iOS nicht.
+            CGFloat d = ring < ringCount - 1 ? steps[ring] * depth : radius * 0.96;
             CGFloat rest = 1 - MIN(MAX(d / depth, 0), 1), source = MAX(d, 0) + shift * pow(rest, 2.4);
             TWVertex v;
             v.from = CGPointMake(0.5 + ((centers[corner].x + dx * (radius - source)) / size.width - 0.5) / zoom, 0.5 + ((centers[corner].y + dy * (radius - source)) / size.height - 0.5) / zoom);
@@ -80,14 +80,19 @@ void TWBend(CALayer *layer, CGFloat radius, CGFloat depth, CGFloat shift, CGFloa
             vertices[ring * around + i] = v;
         }
     }
-    unsigned int middle = around * ringCount;
-    vertices[middle] = (TWVertex){ { 0.5, 0.5 }, 0.5, 0.5, 0 };
-    for (unsigned int ring = 0; ring < ringCount; ring++) {
+    int face = 0;
+    for (unsigned int ring = 0; ring < ringCount - 1; ring++) {
         for (unsigned int i = 0; i < around; i++) {
             unsigned int next = (i + 1) % around, here = ring * around, inner = here + around;
-            BOOL last = ring == ringCount - 1;
-            faces[ring * around + i] = (TWFace){ { here + i, here + next, last ? middle : inner + next, last ? middle : inner + i }, { 0, 0, 0, 0 } };
+            faces[face++] = (TWFace){ { here + i, here + next, inner + next, inner + i }, { 0, 0, 0, 0 } };
         }
+    }
+    // Die unverzerrte Mitte aus waagerechten Streifen zwischen linker und rechter Hälfte des letzten Rings, von oben nach unten.
+    unsigned int core = around * (ringCount - 1);
+    for (unsigned int row = 0; row < rows - 1; row++) {
+        unsigned int left = core + (arc - row + around) % around, right = core + arc + 1 + row;
+        unsigned int leftBelow = core + (arc - row - 1 + around) % around;
+        faces[face++] = (TWFace){ { left, right, right + 1, leftBelow }, { 0, 0, 0, 0 } };
     }
     @try {
         id mesh = ((id (*)(id, SEL, NSUInteger, const TWVertex *, NSUInteger, const TWFace *, NSString *))objc_msgSend)(type, make, vertexCount, vertices, faceCount, faces, @"none");

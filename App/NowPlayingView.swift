@@ -134,7 +134,7 @@ private struct Grip: ViewModifier {
 private struct VolumeBar: View {
     @State private var volume = SystemVolume.shared
     var body: some View {
-        FatSlider(title: "Lautstärke", value: volume.level, total: 1, step: 0.0625, spoken: volume.level.formatted(.percent.precision(.fractionLength(0))), inset: 32) { volume.set($0) } commit: { volume.set($0) }
+        FatSlider(title: "Lautstärke", value: volume.level, total: 1, step: 0.0625, spoken: volume.level.formatted(.percent.precision(.fractionLength(0))), inset: 40) { volume.set($0) } commit: { volume.set($0) }
             .modifier(Grip())
             .overlay {
                 HStack { Image(systemName: "speaker.fill"); Spacer(); Image(systemName: "speaker.wave.3.fill") }

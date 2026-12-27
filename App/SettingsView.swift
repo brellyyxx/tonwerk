@@ -209,6 +209,7 @@ private struct LookSettings: View {
             Section("Mediathek") {
                 Toggle("Kompaktes Albumraster", isOn: $compact)
                 NavigationLink("Startseite anpassen", value: Route.homeEditor)
+                NavigationLink("Mediathek anpassen", value: Route.libraryEditor)
             }
         }
     }

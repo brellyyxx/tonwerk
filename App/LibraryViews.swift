@@ -1,29 +1,96 @@
 import SwiftUI
 
+struct LibrarySection: Codable, Identifiable, Hashable {
+    enum Kind: String, Codable, CaseIterable {
+        case playlists, artists, albums, songs, favorites, genres, radios, downloads, newest
+        var title: String {
+            switch self {
+            case .playlists: "Playlists"
+            case .artists: "Interpreten"
+            case .albums: "Alben"
+            case .songs: "Titel"
+            case .favorites: "Favoriten"
+            case .genres: "Genres"
+            case .radios: "Radio"
+            case .downloads: "Downloads"
+            case .newest: "Zuletzt hinzugefügt"
+            }
+        }
+        var symbol: String {
+            switch self {
+            case .playlists: "music.note.list"
+            case .artists: "music.mic"
+            case .albums: "square.stack"
+            case .songs: "music.note"
+            case .favorites: "star"
+            case .genres: "guitars"
+            case .radios: "antenna.radiowaves.left.and.right"
+            case .downloads: "arrow.down.circle"
+            case .newest: "clock"
+            }
+        }
+        var route: Route {
+            switch self {
+            case .playlists: .playlists
+            case .artists: .artists
+            case .albums: .allAlbums
+            case .songs: .songs
+            case .favorites: .favorites
+            case .genres: .genres
+            case .radios: .radios
+            case .downloads: .downloads
+            case .newest: .albumList("newest", title)
+            }
+        }
+    }
+    var kind: Kind
+    var on = true
+    var id: Kind { kind }
+
+    /// Gespeicherte Reihenfolge, ergänzt um Einträge, die noch nicht gespeichert waren.
+    static func load() -> [LibrarySection] {
+        let saved = Folder.load([LibrarySection].self, "library.json") ?? []
+        return saved + Kind.allCases.filter { k in !saved.contains { $0.kind == k } }.map { LibrarySection(kind: $0) }
+    }
+}
+
+struct LibraryEditor: View {
+    @State private var sections = LibrarySection.load()
+    var body: some View {
+        List {
+            Section {
+                ForEach($sections) { $s in Toggle(isOn: $s.on) { Label(s.kind.title, systemImage: s.kind.symbol) } }
+                    .onMove { sections.move(fromOffsets: $0, toOffset: $1) }
+            } footer: { Text("Zum Sortieren rechts am Griff ziehen. „Zuletzt hinzugefügt“ mit den Covern steht immer unter der Liste.") }
+        }
+        .environment(\.editMode, .constant(.active))
+        .onChange(of: sections) { Folder.save(sections, "library.json") }
+        .navigationTitle("Mediathek anpassen").navigationBarTitleDisplayMode(.inline)
+    }
+}
+
 struct LibraryView: View {
     @State private var store = Store.shared
     @State private var newest: [Album] = []
-    private let rows: [(String, String, Route)] = [
-        ("Playlists", "music.note.list", .playlists), ("Interpreten", "music.mic", .artists), ("Alben", "square.stack", .allAlbums),
-        ("Titel", "music.note", .songs), ("Favoriten", "star", .favorites), ("Genres", "guitars", .genres),
-        ("Radio", "antenna.radiowaves.left.and.right", .radios), ("Downloads", "arrow.down.circle", .downloads),
-    ]
+    @State private var sections = LibrarySection.load()
+    @State private var editing = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 RootHeader(title: "Mediathek") {
                     GlassMenu {
+                        Button("Mediathek anpassen", systemImage: "slider.horizontal.3") { editing = true }
                         GlassChoice("Offline-Modus", on: store.offlineMode) { store.offlineMode.toggle() }
                     } label: { RoundIcon("Mediathek-Optionen", "ellipsis") }
                     .tint(.primary)
                 }
                 .padding(.bottom, 6)
-                ForEach(rows, id: \.0) { row in
-                    NavigationLink(value: row.2) {
+                ForEach(sections.filter { $0.on && $0.kind != .newest }) { section in
+                    NavigationLink(value: section.kind.route) {
                         HStack(spacing: 15) {
-                            Image(systemName: row.1).foregroundStyle(.tint).frame(width: 28).accessibilityHidden(true)
-                            Text(row.0)
+                            Image(systemName: section.kind.symbol).foregroundStyle(.tint).frame(width: 28).accessibilityHidden(true)
+                            Text(section.kind.title)
                             Spacer()
                             Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.tertiary).accessibilityHidden(true)
                         }
@@ -33,7 +100,7 @@ struct LibraryView: View {
                     Divider()
                 }
                 .padding(.leading, 20)
-                if !newest.isEmpty {
+                if !newest.isEmpty, sections.contains(where: { $0.kind == .newest && $0.on }) {
                     NavigationLink(value: Route.albumList("newest", "Zuletzt hinzugefügt")) {
                         HStack(spacing: 5) { Text("Zuletzt hinzugefügt").font(.title2.bold()); Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.secondary) }
                     }
@@ -44,6 +111,10 @@ struct LibraryView: View {
             .padding(.bottom)
         }
         .rootPage()
+        .onAppear { sections = LibrarySection.load() }
+        .sheet(isPresented: $editing, onDismiss: { withAnimation(.smooth(duration: 0.3)) { sections = LibrarySection.load() } }) {
+            NavigationStack { LibraryEditor().toolbar { Button("Fertig") { editing = false } } }
+        }
         .task(id: store.context) {
             let new = try? await store.albums("newest", size: 20)
             withAnimation(.smooth(duration: 0.4)) { newest = new ?? newest }

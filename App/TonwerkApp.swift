@@ -159,7 +159,7 @@ struct RootView: View {
 enum Route: Hashable {
     case album(String, from: String = ""), artist(String), playlist(Playlist), smart(UUID), genre(String)
     case albumList(String, String), allAlbums, artists, songs, favorites, genres, playlists, radios, downloads
-    case downtify(String), settings(SettingsPage), equalizer, homeEditor, stats
+    case downtify(String), settings(SettingsPage), equalizer, homeEditor, libraryEditor, stats
 }
 
 extension EnvironmentValues {
@@ -217,6 +217,7 @@ struct Page<Content: View>: View {
                 case .settings(let page): page.view.navigationTitle(page.rawValue).navigationBarTitleDisplayMode(.inline)
                 case .equalizer: EqualizerView()
                 case .homeEditor: HomeEditor().navigationTitle("Startseite").navigationBarTitleDisplayMode(.inline)
+                case .libraryEditor: LibraryEditor()
                 case .stats: StatsView()
                 } }
                 .navigationBarBackButtonHidden()
