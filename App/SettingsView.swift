@@ -105,7 +105,7 @@ private struct ServerSettings: View {
             } catch { status = "Nicht erreichbar" }
             folders = (try? await store.call("getMusicFolders"))?.musicFolders?.musicFolder ?? []
         }
-        .alert("Abmelden?", isPresented: $confirm) {
+        .glassAlert("Abmelden?", isPresented: $confirm) {
             Button("Abmelden", role: .destructive) { store.logout() }
             Button("Abbrechen", role: .cancel) {}
         } message: { Text("Downloads, intelligente Playlists, Hörverlauf und Warteschlange werden von diesem Gerät gelöscht.") }
@@ -333,7 +333,7 @@ private struct StorageSettings: View {
             } header: { Text("Speicher") } footer: { Text("Der Cache enthält Cover und Listen, die auch offline angezeigt werden. Er füllt sich beim Stöbern neu.") }
         }
         .task(id: downloads.songs.count) { await measure() }
-        .alert("Alle Downloads löschen?", isPresented: $confirm) {
+        .glassAlert("Alle Downloads löschen?", isPresented: $confirm) {
             Button("Löschen", role: .destructive) { downloads.removeAll() }
             Button("Abbrechen", role: .cancel) {}
         } message: { Text("Die Musik auf deinem Server bleibt erhalten.") }

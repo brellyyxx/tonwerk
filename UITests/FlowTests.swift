@@ -130,7 +130,7 @@ final class FlowTests: XCTestCase {
         app.buttons["miniPlayer"].tap()
         waitFor(app.staticTexts["nowTitle"]); sleep(1); shot("17-randlos")
         app.buttons["Player schließen"].tap()
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertFalse(app.otherElements["glassAlert"].exists)
     }
 
     /// Letztes Lied über dem Mini-Player, Lieder eines Interpreten, Sortierung.
@@ -228,7 +228,7 @@ final class FlowTests: XCTestCase {
         hits.element(boundBy: 1).tap()
         let clip = expectation(for: NSPredicate(format: "label MATCHES 'Ausschnitt · 0:0[2-9].*'"), evaluatedWith: status)
         let clipResult = XCTWaiter.wait(for: [clip], timeout: 150); shot("27-ausschnitt")
-        if clipResult == .completed { app.buttons["Vorhören beenden"].tap() } else if app.alerts.firstMatch.exists { app.alerts.buttons["OK"].tap() }
+        if clipResult == .completed { app.buttons["Vorhören beenden"].tap() } else if app.otherElements["glassAlert"].exists { app.otherElements["glassAlert"].buttons["OK"].tap() }
         XCTAssertFalse(status.waitForExistence(timeout: 2))
 
         load.tap(); sleep(3); shot("23-laden")
@@ -315,6 +315,6 @@ final class FlowTests: XCTestCase {
         assertAdvances("Download spielt offline nicht")
         app.swipeDown(velocity: .fast)
         open("Einstellungen"); sleep(1); shot("07-einstellungen")
-        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertFalse(app.otherElements["glassAlert"].exists)
     }
 }

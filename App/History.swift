@@ -100,8 +100,8 @@ struct StatsView: View {
         }
         .overlay { if plays.isEmpty { ContentUnavailableView("Noch nichts gehört", systemImage: "chart.bar", description: Text("Titel zählen, sobald die Hälfte gespielt wurde.")) } }
         .navigationTitle("Hörstatistik").navigationBarTitleDisplayMode(.inline)
-        .toolbar { Button { confirm = true } label: { RoundIcon("Verlauf löschen", "trash") }.tint(.primary).disabled(history.plays.isEmpty) }
-        .alert("Hörverlauf löschen?", isPresented: $confirm) {
+        .toolbar { GlassButton { confirm = true } label: { RoundIcon("Verlauf löschen", "trash") }.tint(.primary).disabled(history.plays.isEmpty) }
+        .glassAlert("Hörverlauf löschen?", isPresented: $confirm) {
             Button("Löschen", role: .destructive) { history.clear() }
             Button("Abbrechen", role: .cancel) {}
         } message: { Text("Die Statistik auf diesem Gerät beginnt neu. Der Server ist nicht betroffen.") }

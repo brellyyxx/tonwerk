@@ -36,14 +36,14 @@ struct PlaylistsView: View {
         .id(reload)
         .navigationTitle("Playlists")
         .toolbar {
-            Menu {
+            GlassMenu {
                 Button("Playlist", systemImage: "music.note.list") { name = ""; naming = true }
                 Button("Intelligente Playlist", systemImage: "wand.and.stars") { newSmart = SmartPlaylist() }
             } label: { RoundIcon("Neue Playlist", "plus") }
             .tint(.primary)
         }
-        .alert("Neue Playlist", isPresented: $naming) {
-            TextField("Name", text: $name)
+        .glassAlert("Neue Playlist", isPresented: $naming) {
+            GlassField(title: "Name", text: $name)
             Button("Anlegen") { store.perform { try await store.call("createPlaylist", [("name", name)], post: true); reload += 1 } }
                 .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
             Button("Abbrechen", role: .cancel) {}
@@ -78,8 +78,8 @@ struct PlaylistView: View {
         }
         .id(reload)
         .navigationTitle(playlist.name)
-        .toolbar { Button { confirm = true } label: { RoundIcon("Playlist löschen", "trash") }.tint(.primary) }
-        .alert("„\(playlist.name)“ löschen?", isPresented: $confirm) {
+        .toolbar { GlassButton { confirm = true } label: { RoundIcon("Playlist löschen", "trash") }.tint(.primary) }
+        .glassAlert("„\(playlist.name)“ löschen?", isPresented: $confirm) {
             Button("Löschen", role: .destructive) {
                 store.perform { try await store.call("deletePlaylist", [("id", playlist.id)]); dismiss() }
             }
@@ -135,7 +135,7 @@ struct SmartPlaylistView: View {
                 .listStyle(.plain)
                 .overlay { if songs.isEmpty { ContentUnavailableView("Keine Treffer", systemImage: "wand.and.stars", description: Text("Kein Titel erfüllt die Regeln.")) } }
                 .toolbar {
-                    Menu {
+                    GlassMenu {
                         Button("Regeln bearbeiten", systemImage: "slider.horizontal.3") { editing = playlist }
                         Button("Auf dem Server speichern", systemImage: "square.and.arrow.up") {
                             store.perform {
@@ -151,7 +151,7 @@ struct SmartPlaylistView: View {
             .id([playlist.name, "\(playlist.matchAll)", "\(playlist.rules.hashValue)", playlist.sort.rawValue, "\(playlist.limit ?? -1)"])
             .navigationTitle(playlist.name)
             .sheet(item: $editing) { SmartEditor(playlist: $0) }
-            .alert("Gespeichert", isPresented: Binding { saved != nil } set: { if !$0 { saved = nil } }) { Button("OK") {} } message: { Text(saved ?? "") }
+            .glassAlert("Gespeichert", isPresented: Binding { saved != nil } set: { if !$0 { saved = nil } }) { Button("OK") {} } message: { Text(saved ?? "") }
         }
     }
 }

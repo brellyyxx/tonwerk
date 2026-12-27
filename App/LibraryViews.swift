@@ -13,8 +13,8 @@ struct LibraryView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 RootHeader(title: "Mediathek") {
-                    Menu {
-                        Toggle("Offline-Modus", systemImage: "wifi.slash", isOn: $store.offlineMode)
+                    GlassMenu {
+                        GlassChoice("Offline-Modus", on: store.offlineMode) { store.offlineMode.toggle() }
                     } label: { RoundIcon("Mediathek-Optionen", "ellipsis") }
                     .tint(.primary)
                 }
@@ -78,10 +78,10 @@ struct AlbumView: View {
                 .modifier(HeroPage(cover: album.coverArt, title: album.name))
                 .toolbar {
                     DownloadButton(songs: songs, round: true).tint(.primary)
-                    Menu {
+                    GlassMenu {
                         let starred = store.isStarred(album.id, album.starred)
                         Button(starred ? "Kein Favorit mehr" : "Favorit", systemImage: starred ? "star.slash" : "star") { store.setStar(!starred, album.id, param: "albumId", song: nil) }
-                        Menu("Bewerten", systemImage: "star.leadinghalf.filled") {
+                        GlassSubmenu("Bewerten", "star.leadinghalf.filled") {
                             ForEach((0...5).reversed(), id: \.self) { n in Button(n == 0 ? "Keine Bewertung" : String(repeating: "★", count: n)) { store.setRating(n, album.id) } }
                         }
                         Button("Als Nächstes", systemImage: "text.line.first.and.arrowtriangle.forward") { Player.shared.playNext(songs) }
@@ -132,7 +132,7 @@ struct ArtistView: View {
                 }
                 .modifier(HeroPage(cover: artist.coverArt, title: artist.name))
                 .toolbar {
-                    Menu {
+                    GlassMenu {
                         let starred = store.isStarred(id, artist.starred)
                         Button(starred ? "Kein Favorit mehr" : "Favorit", systemImage: starred ? "star.slash" : "star") { store.setStar(!starred, id, param: "artistId", song: nil) }
                         Button("Alles herunterladen", systemImage: "arrow.down.circle") { store.perform { Downloads.shared.add(try await store.artistSongs(id)) } }
@@ -229,16 +229,15 @@ struct SortedSongs<Content: View>: View {
             if !Task.isCancelled { sorted = result }
         }
         .toolbar {
-            Menu {
-                Picker("Sortieren nach", selection: Binding { sort } set: { (sort, down) = ($0, $0.startsDown) }) {
-                    ForEach(SongSort.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            GlassMenu {
+                ForEach(SongSort.allCases, id: \.self) { item in
+                    GlassChoice(item.rawValue, on: sort == item) { (sort, down) = (item, item.startsDown) }
                 }
-                Picker("Reihenfolge", selection: $down) {
-                    Text(sort.orders.up).tag(false)
-                    Text(sort.orders.down).tag(true)
-                }
+                Divider().padding(.vertical, 6)
+                GlassChoice(sort.orders.up, on: !down) { down = false }
+                GlassChoice(sort.orders.down, on: down) { down = true }
             } label: { RoundIcon("Sortieren", "arrow.up.arrow.down") }
-            .pickerStyle(.inline).tint(.primary)
+            .tint(.primary)
         }
     }
 }
@@ -517,7 +516,7 @@ struct DownloadsView: View {
         .searchable(text: $filter, prompt: "Downloads durchsuchen")
         .navigationTitle("Downloads")
         .toolbar {
-            Menu {
+            GlassMenu {
                 Button("Ganze Mediathek laden", systemImage: "square.and.arrow.down.on.square") {
                     Store.shared.perform { library = try await Store.shared.allSongs(refresh: true); confirmAll = true }
                 }
@@ -525,11 +524,11 @@ struct DownloadsView: View {
             } label: { RoundIcon("Download-Optionen", "ellipsis") }
             .tint(.primary)
         }
-        .alert("Ganze Mediathek laden?", isPresented: $confirmAll) {
+        .glassAlert("Ganze Mediathek laden?", isPresented: $confirmAll) {
             Button("\(library.count) Titel laden") { downloads.add(library) }
             Button("Abbrechen", role: .cancel) {}
         } message: { Text("Das kann lange dauern und viel Speicher belegen. Du kannst jederzeit abbrechen.") }
-        .alert("Alle Downloads löschen?", isPresented: $confirmDelete) {
+        .glassAlert("Alle Downloads löschen?", isPresented: $confirmDelete) {
             Button("Löschen", role: .destructive) { downloads.removeAll() }
             Button("Abbrechen", role: .cancel) {}
         } message: { Text("Die Musik auf deinem Server bleibt erhalten.") }

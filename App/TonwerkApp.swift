@@ -65,7 +65,7 @@ struct ErrorAlert: ViewModifier {
     var active = true
     @State private var store = Store.shared
     func body(content: Content) -> some View {
-        content.alert("Das hat nicht geklappt", isPresented: Binding { active && store.error != nil } set: { if !$0 { store.error = nil } }) {
+        content.glassAlert("Das hat nicht geklappt", isPresented: Binding { active && store.error != nil } set: { if !$0 { store.error = nil } }) {
             Button("OK") {}
         } message: { Text(store.error ?? "") }
     }
@@ -130,7 +130,7 @@ struct RootView: View {
         TabView(selection: $tab) {
             ForEach(AppTab.allCases, id: \.self) { item in
                 Tab(item.rawValue, systemImage: item.symbol, value: item) {
-                    Page(pops: pops[item, default: 0], active: tab == item) {
+                    Page(pops: pops[item, default: 0], active: tab == item, name: item.rawValue) {
                         switch item {
                         case .home: HomeView()
                         case .library: LibraryView()
@@ -189,6 +189,7 @@ struct Page<Content: View>: View {
     /// Zählt hoch, wenn der Stapel an den Anfang zurück soll.
     var pops: Int
     var active: Bool
+    var name: String
     @ViewBuilder var content: Content
     @State private var path: [Route] = []
     @Namespace private var zoom
@@ -221,7 +222,7 @@ struct Page<Content: View>: View {
                 .navigationBarBackButtonHidden()
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button { if !path.isEmpty { path.removeLast() } } label: { RoundIcon("Zurück", "chevron.backward") }.tint(.primary)
+                        BackButton(path: $path, root: name).tint(.primary)
                     }
                 }
                 .modifier(BarSpace())

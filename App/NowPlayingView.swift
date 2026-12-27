@@ -304,16 +304,16 @@ struct NowPlayingView: View {
                 Button { store.setStar(!on, song.id, song: song) } label: { chip(on ? "star.fill" : "star") }
                     .accessibilityLabel(on ? "Aus Favoriten entfernen" : "Zu Favoriten hinzufügen")
             }
-            Menu {
+            GlassMenu {
                 Button("Equalizer", systemImage: "slider.vertical.3") { showEqualizer = true }
-                Menu("Schlaftimer", systemImage: player.sleepDate != nil || player.sleepAtEnd ? "moon.zzz.fill" : "moon.zzz") {
+                GlassSubmenu("Schlaftimer", player.sleepDate != nil || player.sleepAtEnd ? "moon.zzz.fill" : "moon.zzz") {
                     if player.sleepDate != nil || player.sleepAtEnd { Button("Ausschalten", role: .destructive) { player.sleepDate = nil; player.sleepAtEnd = false } }
                     Button("Am Ende des Titels") { player.sleepDate = nil; player.sleepAtEnd = true }
                     ForEach([15, 30, 45, 60, 90], id: \.self) { m in
                         Button("\(m) Minuten") { player.sleepAtEnd = false; player.sleepDate = .now.addingTimeInterval(Double(m) * 60) }
                     }
                 }
-                if !song.isRadio { Divider(); SongMenu(song: song) }
+                if !song.isRadio { Divider().padding(.vertical, 6); SongMenu(song: song) }
             } label: { chip("ellipsis").accessibilityLabel("Mehr") }
         }
         .buttonStyle(.plain).dynamicTypeSize(...DynamicTypeSize.accessibility1)

@@ -145,7 +145,8 @@ struct HeroPage: ViewModifier {
             .background(Ambience(cover: cover))
             // Der Name steht groß auf der Seite und wandert erst beim Scrollen in die Leiste.
             .scrollContentBackground(.hidden)
-            .navigationTitle(passed ? title : "")
+            .navigationTitle(title)
+            .toolbar { ToolbarItem(placement: .principal) { Text(title).font(.headline).lineLimit(1).opacity(passed ? 1 : 0).accessibilityHidden(!passed) } }
             .tint(.primary)
     }
 }

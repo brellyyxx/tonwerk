@@ -154,12 +154,12 @@ struct GlassBar: View {
     }
 
     private var search: some View {
-        Button { choose(.search) } label: {
+        GlassButton { choose(.search) } label: {
             Image(systemName: AppTab.search.symbol).font(.system(size: 22, weight: .semibold)).symbolEffect(.bounce, value: bounces[.search, default: 0])
                 .foregroundStyle(tab == .search ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
                 .frame(width: height, height: height).glass(height / 2).contentShape(.circle)
         }
-        .buttonStyle(GlassPress(scale: 1.14)).accessibilityLabel("Suche").accessibilityIdentifier("tab.Suche")
+        .accessibilityLabel("Suche").accessibilityIdentifier("tab.Suche")
         .accessibilityAddTraits(tab == .search ? .isSelected : [])
     }
 

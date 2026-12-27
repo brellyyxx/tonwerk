@@ -70,15 +70,16 @@ struct DownloadButton: View {
     var body: some View {
         let missing = songs.filter { !downloads.has($0.id) }
         let waiting = missing.contains { downloads.isPending($0.id) }
-        Button { missing.isEmpty ? downloads.remove(songs.map(\.id)) : downloads.add(songs) } label: {
+        let act = { missing.isEmpty ? downloads.remove(songs.map(\.id)) : downloads.add(songs) }
+        Group {
             if round {
-                RoundIcon("Herunterladen", missing.isEmpty ? "checkmark" : waiting ? "ellipsis" : "arrow.down")
+                GlassButton(action: act, label: { RoundIcon("Herunterladen", missing.isEmpty ? "checkmark" : waiting ? "ellipsis" : "arrow.down") })
             } else {
-                Image(systemName: missing.isEmpty ? "checkmark.circle.fill" : waiting ? "arrow.down.circle.dotted" : "arrow.down.circle")
-                    .font(.title3).frame(width: 44, height: 44).contentShape(.rect)
+                Button(action: act) { Image(systemName: missing.isEmpty ? "checkmark.circle.fill" : waiting ? "arrow.down.circle.dotted" : "arrow.down.circle")
+                    .font(.title3).frame(width: 44, height: 44).contentShape(.rect) }
             }
         }
-        .foregroundStyle(.tint)
+        .foregroundStyle(round ? AnyShapeStyle(.primary) : AnyShapeStyle(.tint))
         .disabled(songs.isEmpty || waiting)
         .accessibilityLabel(missing.isEmpty ? "Download entfernen" : waiting ? "Wird geladen" : "Herunterladen")
     }
@@ -116,7 +117,7 @@ struct SongMenu: View {
         Button("Ans Ende der Warteschlange", systemImage: "text.append") { Player.shared.enqueue([song]) }
         Button("Zu Playlist hinzufügen", systemImage: "text.badge.plus") { store.addToPlaylist = SongBatch(songs: [song]) }
         Button(starred ? "Kein Favorit mehr" : "Favorit", systemImage: starred ? "star.slash" : "star") { store.setStar(!starred, song.id, song: song) }
-        Menu("Bewerten", systemImage: "star") {
+        GlassSubmenu("Bewerten", "star") {
             ForEach((0...5).reversed(), id: \.self) { n in
                 Button(n == 0 ? "Keine Bewertung" : String(repeating: "★", count: n)) { store.setRating(n, song.id) }
             }
@@ -138,12 +139,13 @@ struct SongRow: View {
     @State private var store = Store.shared
     @State private var downloads = Downloads.shared
     @State private var player = Player.shared
+    @State private var menu = false
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         let song = songs[index], local = downloads.has(song.id), active = player.song?.id == song.id
         HStack(spacing: 12) {
-            Button { player.play(songs, at: index) } label: {
+            Button { if !GlassPopup.isOpen { player.play(songs, at: index) } } label: {
                 HStack(spacing: 12) {
                     if numbered {
                         ZStack {
@@ -178,13 +180,13 @@ struct SongRow: View {
             .accessibilityAddTraits(active ? .isSelected : [])
             .disabled(store.isOffline && !local)
             .opacity(store.isOffline && !local ? 0.4 : 1)
-            Menu { SongMenu(song: song) } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(.rect) }
+            GlassMenu(elastic: false, isOpen: $menu) { SongMenu(song: song) } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(.rect) }
                 .padding(.trailing, -10)
                 .foregroundStyle(.secondary)
                 .accessibilityLabel("Optionen für \(song.title)")
         }
         .listRowBackground(Color.clear)
-        .contextMenu { SongMenu(song: song) }
+        .gesture(Hold { menu = true })
         .swipeActions(edge: .leading) {
             Button("Als Nächstes", systemImage: "text.line.first.and.arrowtriangle.forward") { player.playNext([song]) }.tint(.indigo)
         }

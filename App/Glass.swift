@@ -4,7 +4,8 @@ import SwiftUI
 /// Liquid Glass gibt es erst ab iOS 26. Hier entsteht es aus dem Live-Bild dahinter, das die GPU am Rand über ein Netz biegt,
 /// dazu Tönung, Glanz, Lichtkante und Schatten. Getönt ist vor allem die Mitte, damit die Schrift lesbar und der gebogene Rand klar bleibt.
 struct Glass: UIViewRepresentable {
-    enum Style { case regular, lens }
+    /// panel: matt und dunkel genug für Text in Dialogen und Menüs.
+    enum Style { case regular, lens, panel }
     var radius: CGFloat
     var style = Style.regular
     func makeUIView(context: Context) -> GlassView { GlassView(style) }
@@ -12,7 +13,7 @@ struct Glass: UIViewRepresentable {
 }
 
 extension View {
-    func glass(_ radius: CGFloat) -> some View { background { Glass(radius: radius) } }
+    func glass(_ radius: CGFloat, _ style: Glass.Style = .regular) -> some View { background { Glass(radius: radius, style: style) } }
 }
 
 /// Was man am Glas in den Einstellungen verstellen kann.
@@ -89,7 +90,7 @@ final class GlassView: UIView {
         // Schatten als weich auslaufende Flächen: innen die Tönung, außen ein Lichtsaum, den die runde Form abschneidet.
         tint.shadowOffset = .zero
         tint.shadowRadius = 8
-        tint.isHidden = style == .lens
+        tint.isHidden = style != .regular
         glow.shadowOffset = .zero
         glow.shadowRadius = 4
         glow.shadowColor = UIColor.white.cgColor
@@ -116,6 +117,7 @@ final class GlassView: UIView {
     @discardableResult private func prepare() -> Bool {
         if style == .lens { return TWPrepareBackdrop(backdrop.layer, 0, 1, 1, 0, 3) }
         let dark = traitCollection.userInterfaceStyle != .light
+        if style == .panel { return TWPrepareBackdrop(backdrop.layer, GlassLook.blur.value + 4, GlassLook.saturation.value, 0.3, dark ? 0.09 : 0.68, 2) }
         let light = GlassLook.brightness.value
         return TWPrepareBackdrop(backdrop.layer, GlassLook.blur.value, GlassLook.saturation.value, dark ? 0.7 + light : 0.6, dark ? 0.03 : 0.38 + light, 2)
     }
@@ -131,7 +133,7 @@ final class GlassView: UIView {
 
     @objc private func paint() {
         if fallback == nil { prepare() }
-        let dark = traitCollection.userInterfaceStyle != .light, opaque = UIAccessibility.isReduceTransparencyEnabled && style == .regular
+        let dark = traitCollection.userInterfaceStyle != .light, opaque = UIAccessibility.isReduceTransparencyEnabled && style != .lens
         clip.backgroundColor = opaque ? .secondarySystemBackground : .clear
         backdrop.isHidden = opaque
         fallback?.isHidden = opaque
